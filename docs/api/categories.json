@@ -30,7 +30,7 @@
     "version_code": 530,
     "apk_url": "https://github.com/johirxofficial/beta/releases/latest/download/beta-latest.apk",
     "desktop_url": "https://github.com/johirxofficial/beta/releases/latest",
-    "message": "beta 5.3.0 — native Windows mpv player, ExoPlayer default controls, TV tab scrolling, private source UI, GitHub update prompts and Telegram support.",
+    "message": "beta 5.3.0 — native Windows mpv player, ExoPlayer controls, TV tab scrolling, private source UI and update prompts. Updating from an older beta? Uninstall it once first; future updates install normally.",
     "size_mb": 11.5
   },
   "categories": [

@@ -24,6 +24,12 @@
       "output": "release",
       "buildResources": "assets"
     },
+    "compression": "normal",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*"
+    ],
     "extraResources": [
       {
         "from": "bin/mpv",
