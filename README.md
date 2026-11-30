@@ -24,6 +24,11 @@ there is no installer.
 > **beta**, including the Android application id (`com.johirxofficial.beta`). Android
 > treats that as a different app, so uninstall the old **X** build once, then install
 > **beta 5.3.0**. The old and new apps cannot be updated in place.
+>
+> **One-time clean install for pre-5.3.0 beta users:** earlier CI builds used a fresh debug
+> key on every run, so Android rejected in-place updates. Starting with 5.3.0, releases use
+> a stable signing key. Uninstall the old beta once, install 5.3.0, and future releases
+> update normally.
 
 ## What's new in 5.3.0
 
@@ -325,9 +330,13 @@ npm run dist     # release/beta-5.3.0-portable.exe
 ```
 
 CI runs the tests, builds both APKs and the Windows exe on every push; pushing a `v*` tag
-publishes `beta-vX.Y.Z.apk`, `beta-latest.apk` and `beta-<version>-portable.exe`. Release
-builds are signed with the default debug key so they can be sideloaded — add your own
-keystore before publishing on a store.
+publishes `beta-vX.Y.Z.apk`, `beta-latest.apk` and `beta-<version>-portable.exe`.
+
+Release APKs are signed with a stable keystore supplied by the repository Actions secrets
+`BETA_KEYSTORE_BASE64`, `BETA_KEYSTORE_PASSWORD`, `BETA_KEY_ALIAS` and `BETA_KEY_PASSWORD`.
+Keep the keystore and credentials in `.secrets/` (gitignored) and back them up; losing them
+breaks in-place updates. When the secrets are absent — local builds and pull requests — the
+release build falls back to debug signing so it still installs for testing.
 
 ## Project layout
 

@@ -4,6 +4,17 @@
     alias(libs.plugins.kotlin.compose)
 }
 
+// CI provides a stable release keystore through these environment variables. When they are
+// absent (local builds and pull requests), the release build falls back to debug signing.
+val releaseStorePath = providers.environmentVariable("BETA_KEYSTORE_FILE").orNull
+val releaseStorePassword = providers.environmentVariable("BETA_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("BETA_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("BETA_KEY_PASSWORD").orNull
+val hasReleaseSigning = releaseStorePath != null && releaseStorePath.isNotBlank() &&
+    releaseStorePassword != null && releaseStorePassword.isNotBlank() &&
+    releaseKeyAlias != null && releaseKeyAlias.isNotBlank() &&
+    releaseKeyPassword != null && releaseKeyPassword.isNotBlank()
+
 android {
     namespace = "com.johirxofficial.beta"
     compileSdk = 35
@@ -56,6 +67,18 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                storeType = "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -66,7 +89,11 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

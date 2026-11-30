@@ -23,6 +23,9 @@ captures/
 # Keystore
 *.jks
 *.keystore
+*.p12
+*.pem
+.secrets/
 
 # Python
 __pycache__/
