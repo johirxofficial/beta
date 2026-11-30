@@ -16,8 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -36,26 +34,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,12 +62,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -83,11 +77,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -112,6 +108,10 @@ private const val KEY_DPAD_DOWN = 20
 private const val KEY_MENU = 82
 private const val KEY_C = 31
 private const val KEY_L = 40
+private const val KEY_F = 34
+private const val KEY_A = 29
+private const val KEY_R = 46
+private const val KEY_P = 44
 private const val KEY_MEDIA_PLAY_PAUSE = 85
 private const val KEY_CHANNEL_UP = 166
 private const val KEY_CHANNEL_DOWN = 167
@@ -124,6 +124,7 @@ fun PlayerScreen(
     autoPlay: Boolean,
     isFavorite: Boolean,
     allowRotation: Boolean,
+    supportTelegram: String,
     onSelectChannel: (Channel) -> Unit,
     onToggleFavorite: () -> Unit,
     onBack: () -> Unit,
@@ -133,66 +134,57 @@ fun PlayerScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val canUsePip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+    val uriHandler = LocalUriHandler.current
 
-    val errorMessage = remember(channel.url) { mutableStateOf<String?>(null) }
-    val playbackState = remember(channel.url) { mutableIntStateOf(Player.STATE_IDLE) }
-    var resizeMode by remember(channel.url) { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
-    var attempt by remember(channel.url) { mutableIntStateOf(0) }
-    var controlsVisible by remember(channel.url) { mutableStateOf(true) }
-    var interaction by remember(channel.url) { mutableIntStateOf(0) }
-    var showChannels by remember(channel.url) { mutableStateOf(false) }
-    var isPlaying by remember(channel.url) { mutableStateOf(false) }
-    var isMuted by remember(channel.url) { mutableStateOf(false) }
-    var positionMs by remember(channel.url) { mutableLongStateOf(0L) }
-    var durationMs by remember(channel.url) { mutableLongStateOf(0L) }
+    val errorMessage = remember { mutableStateOf<String?>(null) }
+    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var showChannels by remember { mutableStateOf(false) }
 
     val rootFocus = remember { FocusRequester() }
-    val playFocus = remember { FocusRequester() }
-    val retryFocus = remember { FocusRequester() }
     val channelsFocus = remember { FocusRequester() }
+    val retryFocus = remember { FocusRequester() }
+    var playerView by remember { mutableStateOf<PlayerView?>(null) }
 
-    val player = remember(channel.url, channel.headers, attempt, autoPlay) {
-        createPlayer(context, channel, autoPlay, errorMessage, playbackState).apply {
-            setMediaItem(
-                MediaItem.Builder()
-                    .setUri(channel.url)
-                    .setMimeType(mimeTypeFor(channel.url))
-                    .build(),
-            )
-            prepare()
-        }
+    val latestChannelUrl by rememberUpdatedState(channel.url)
+    val latestOnSelectChannel by rememberUpdatedState(onSelectChannel)
+    // Keep the ExoPlayer playlist and the channel overlay on the same snapshot. The
+    // surrounding favorites/history lists can change while playback is active; letting
+    // those recompositions reindex the player would seek to the wrong channel.
+    val playlist = remember { channels }
+
+    val player = remember(autoPlay, attempt) {
+        createPlayer(
+            context = context,
+            channels = playlist,
+            startUrl = channel.url,
+            autoPlay = autoPlay,
+            errorMessage = errorMessage,
+        )
     }
 
     DisposableEffect(player) {
         onDispose { player.release() }
     }
 
-    DisposableEffect(player) {
+    DisposableEffect(player, playlist) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-            }
-
-            override fun onPlaybackStateChanged(state: Int) {
-                playbackState.intValue = state
-                if (state == Player.STATE_READY) {
-                    val duration = runCatching { player.duration }.getOrDefault(0L)
-                    durationMs = if (duration > 0L && duration != C.TIME_UNSET) duration else 0L
-                }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
+                val url = mediaItem?.mediaId ?: return
+                if (url == latestChannelUrl) return
+                playlist.firstOrNull { it.url == url }?.let { latestOnSelectChannel(it) }
             }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
 
-    LaunchedEffect(player) {
-        while (true) {
-            runCatching { positionMs = player.currentPosition.coerceAtLeast(0L) }
-            runCatching {
-                val duration = player.duration
-                if (duration > 0L && duration != C.TIME_UNSET) durationMs = duration
-            }
-            delay(500)
+    LaunchedEffect(player, channel.url, playlist) {
+        val index = playlist.indexOfFirst { it.url == channel.url }
+        if (index >= 0 && player.currentMediaItemIndex != index) {
+            player.seekTo(index, 0L)
         }
     }
 
@@ -221,35 +213,21 @@ fun PlayerScreen(
         }
     }
 
-    val revealControls: () -> Unit = {
-        controlsVisible = true
-        interaction += 1
-    }
-
-    val togglePlay: () -> Unit = {
-        if (player.isPlaying) player.pause() else player.play()
-        revealControls()
-    }
-
     val changeChannel: (Int) -> Unit = { step ->
-        if (channels.isNotEmpty()) {
-            val index = channels.indexOfFirst { it.url == channel.url }
-            val base = if (index >= 0) index else 0
-            val target = channels[(base + step + channels.size) % channels.size]
-            if (target.url != channel.url) onSelectChannel(target)
+        if (playlist.isNotEmpty()) {
+            val index = player.currentMediaItemIndex
+                .takeIf { it in playlist.indices }
+                ?: playlist.indexOfFirst { it.url == channel.url }.coerceAtLeast(0)
+            val targetIndex = (index + step + playlist.size) % playlist.size
+            player.seekTo(targetIndex, 0L)
+            player.play()
+            latestOnSelectChannel(playlist[targetIndex])
         }
         showChannels = false
     }
 
-    val toggleMute: () -> Unit = {
-        isMuted = !isMuted
-        player.volume = if (isMuted) 0f else 1f
-        revealControls()
-    }
-
     val cycleAspect: () -> Unit = {
         resizeMode = nextAspect(resizeMode)
-        revealControls()
     }
 
     val toggleRotation: () -> Unit = {
@@ -258,7 +236,6 @@ fun PlayerScreen(
         } else {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
-        revealControls()
     }
 
     val enterPip: () -> Unit = {
@@ -270,45 +247,39 @@ fun PlayerScreen(
         }
     }
 
+    val togglePlay: () -> Unit = {
+        if (player.isPlaying) player.pause() else player.play()
+    }
+
     BackHandler {
+        when {
+            errorMessage.value != null -> errorMessage.value = null
+            showChannels -> showChannels = false
+            else -> onBack()
+        }
+    }
+
+    LaunchedEffect(showChannels) {
+        if (errorMessage.value != null) return@LaunchedEffect
         if (showChannels) {
-            showChannels = false
+            playerView?.hideController()
+            delay(60)
+            runCatching { channelsFocus.requestFocus() }
         } else {
-            onBack()
-        }
-    }
-
-    LaunchedEffect(controlsVisible, interaction, isPlaying, showChannels, errorMessage.value) {
-        if (controlsVisible && isPlaying && !showChannels && errorMessage.value == null) {
-            delay(4_000)
-            controlsVisible = false
-        }
-    }
-
-    LaunchedEffect(controlsVisible, showChannels) {
-        if (showChannels) return@LaunchedEffect
-        runCatching {
-            if (controlsVisible) playFocus.requestFocus() else rootFocus.requestFocus()
+            playerView?.showController()
+            delay(60)
+            runCatching { playerView?.requestFocus() }
         }
     }
 
     LaunchedEffect(errorMessage.value) {
         if (errorMessage.value != null) {
-            controlsVisible = false
             showChannels = false
-            delay(60)
+            delay(180)
             runCatching { retryFocus.requestFocus() }
         }
     }
 
-    LaunchedEffect(showChannels) {
-        if (showChannels) {
-            delay(60)
-            runCatching { channelsFocus.requestFocus() }
-        }
-    }
-
-    val currentIndex = channels.indexOfFirst { it.url == channel.url }
     val channelName = displayName(channel.name)
 
     Box(
@@ -319,25 +290,20 @@ fun PlayerScreen(
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                // Let the error dialog's buttons own D-pad focus while it is visible.
                 if (errorMessage.value != null) return@onPreviewKeyEvent false
                 val code = event.nativeKeyEvent.keyCode
-                if (controlsVisible) interaction += 1
                 when {
                     code == KEY_CHANNEL_UP -> {
-                        revealControls()
                         changeChannel(1)
                         true
                     }
 
                     code == KEY_CHANNEL_DOWN -> {
-                        revealControls()
                         changeChannel(-1)
                         true
                     }
 
                     code == KEY_MENU || code == KEY_C || code == KEY_L -> {
-                        revealControls()
                         showChannels = !showChannels
                         true
                     }
@@ -347,15 +313,30 @@ fun PlayerScreen(
                         true
                     }
 
-                    code == KEY_SPACE && !controlsVisible -> {
-                        togglePlay()
+                    code == KEY_F -> {
+                        onToggleFavorite()
+                        true
+                    }
+
+                    code == KEY_A -> {
+                        cycleAspect()
+                        true
+                    }
+
+                    code == KEY_R && allowRotation -> {
+                        toggleRotation()
+                        true
+                    }
+
+                    code == KEY_P && canUsePip && allowRotation -> {
+                        enterPip()
                         true
                     }
 
                     !controlsVisible && !showChannels &&
                         (code == KEY_DPAD_CENTER || code == KEY_ENTER ||
                             code == KEY_DPAD_UP || code == KEY_DPAD_DOWN) -> {
-                        revealControls()
+                        playerView?.showController()
                         true
                     }
 
@@ -376,33 +357,34 @@ fun PlayerScreen(
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
-                    useController = false
-                    setShowNextButton(false)
-                    setShowPreviousButton(false)
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                    useController = true
+                    controllerAutoShow = true
+                    controllerHideOnTouch = true
+                    setControllerShowTimeoutMs(3_500)
+                    setShowNextButton(true)
+                    setShowPreviousButton(true)
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                     setKeepScreenOn(true)
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                     setBackgroundColor(android.graphics.Color.BLACK)
+                    setControllerVisibilityListener(
+                        PlayerView.ControllerVisibilityListener { visibility ->
+                            controlsVisible = visibility == android.view.View.VISIBLE
+                        },
+                    )
+                    requestFocus()
                 }
             },
-            update = { playerView ->
-                playerView.player = player
-                playerView.resizeMode = resizeMode
+            update = { view ->
+                playerView = view
+                view.player = player
+                view.resizeMode = resizeMode
             },
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Transparent tap target so touching the video always reveals the controls.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTapGestures { revealControls() }
-                },
-        )
-
         AnimatedVisibility(
-            visible = controlsVisible && !showChannels,
+            visible = controlsVisible && !showChannels && errorMessage.value == null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -414,7 +396,7 @@ fun PlayerScreen(
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent),
+                                listOf(Color.Black.copy(alpha = 0.88f), Color.Transparent),
                             ),
                         )
                         .statusBarsPadding()
@@ -440,108 +422,28 @@ fun PlayerScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
                     PlayerButton(
                         text = if (isFavorite) "Saved" else "Save",
-                        onClick = {
-                            onToggleFavorite()
-                            revealControls()
-                        },
+                        onClick = onToggleFavorite,
                         accent = isFavorite,
                     )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)),
-                            ),
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    if (durationMs > 0L) {
-                        Slider(
-                            value = positionMs.coerceIn(0L, durationMs).toFloat(),
-                            onValueChange = { value ->
-                                positionMs = value.toLong()
-                                interaction += 1
-                            },
-                            onValueChangeFinished = {
-                                runCatching { player.seekTo(positionMs) }
-                                revealControls()
-                            },
-                            valueRange = 0f..durationMs.toFloat(),
-                            modifier = Modifier.fillMaxWidth(),
+                    Spacer(Modifier.width(8.dp))
+                    PlayerButton(text = "Channels", onClick = { showChannels = true })
+                    Spacer(Modifier.width(8.dp))
+                    PlayerButton(text = aspectLabel(resizeMode), onClick = cycleAspect)
+                    if (allowRotation) {
+                        Spacer(Modifier.width(8.dp))
+                        PlayerButton(
+                            text = if (isLandscape) "Portrait" else "Landscape",
+                            onClick = toggleRotation,
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = formatTime(positionMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.75f),
-                        )
-                        Spacer(Modifier.weight(1f))
-                        if (durationMs > 0L) {
-                            Text(
-                                text = formatTime(durationMs),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.75f),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PlayerButton(
-                            text = if (isPlaying) "Pause" else "Play",
-                            onClick = togglePlay,
-                            primary = true,
-                            modifier = Modifier.focusRequester(playFocus),
-                        )
-                        PlayerButton(text = "Previous", onClick = { changeChannel(-1) })
-                        PlayerButton(text = "Next", onClick = { changeChannel(1) })
-                        PlayerButton(
-                            text = if (isMuted) "Sound" else "Mute",
-                            onClick = toggleMute,
-                        )
-                        PlayerButton(
-                            text = "Channels",
-                            onClick = {
-                                revealControls()
-                                showChannels = true
-                            },
-                        )
-                        PlayerButton(text = aspectLabel(resizeMode), onClick = cycleAspect)
-                        if (allowRotation) {
-                            PlayerButton(
-                                text = if (isLandscape) "Portrait" else "Landscape",
-                                onClick = toggleRotation,
-                            )
-                        }
-                        if (canUsePip && allowRotation) {
-                            PlayerButton(text = "PiP", onClick = enterPip)
-                        }
+                    if (canUsePip && allowRotation) {
+                        Spacer(Modifier.width(8.dp))
+                        PlayerButton(text = "PiP", onClick = enterPip)
                     }
                 }
             }
-        }
-
-        if (playbackState.intValue == Player.STATE_BUFFERING && errorMessage.value == null) {
-            CircularProgressIndicator(
-                modifier = Modifier.align(Alignment.Center),
-                color = Accent,
-            )
         }
 
         AnimatedVisibility(
@@ -554,9 +456,10 @@ fun PlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.86f))
-                    .pointerInput(Unit) {
-                        detectTapGestures { showChannels = false }
-                    },
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { showChannels = false },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -567,9 +470,10 @@ fun PlayerScreen(
                         .clip(RoundedCornerShape(20.dp))
                         .background(SurfaceDark)
                         .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
-                        .pointerInput(Unit) {
-                            detectTapGestures { /* taps inside the panel stay inside */ }
-                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { /* keep taps inside the panel */ }
                         .padding(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -581,7 +485,7 @@ fun PlayerScreen(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = formatCount(channels.size),
+                            text = formatCount(playlist.size),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.6f),
                         )
@@ -593,6 +497,7 @@ fun PlayerScreen(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
+                    val currentIndex = playlist.indexOfFirst { it.url == channel.url }
                     val listState = rememberLazyListState(
                         initialFirstVisibleItemIndex = currentIndex.coerceAtLeast(0),
                     )
@@ -602,16 +507,17 @@ fun PlayerScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         itemsIndexed(
-                            items = channels,
+                            items = playlist,
                             key = { index, item -> "${item.url}_$index" },
-                        ) { _, item ->
+                        ) { index, item ->
                             ChannelListItem(
                                 channel = item,
                                 isCurrent = item.url == channel.url,
                                 onClick = {
                                     showChannels = false
-                                    if (item.url != channel.url) onSelectChannel(item)
-                                    revealControls()
+                                    player.seekTo(index, 0L)
+                                    player.play()
+                                    if (item.url != channel.url) latestOnSelectChannel(item)
                                 },
                             )
                         }
@@ -621,60 +527,53 @@ fun PlayerScreen(
         }
 
         if (errorMessage.value != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .widthIn(max = 420.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(SurfaceDark)
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(Modifier.height(10.dp))
+            AlertDialog(
+                onDismissRequest = { },
+                title = { Text("Stream unavailable") },
+                text = {
                     Text(
-                        text = "Stream unavailable",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        buildString {
+                            append(errorMessage.value.orEmpty())
+                            append("\n\nRetry, choose another channel, or contact us.")
+                            if (supportTelegram.isNotBlank()) {
+                                append("\n\nUrgent help: Telegram ")
+                                append(supportTelegram)
+                            }
+                        },
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = errorMessage.value.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.7f),
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            errorMessage.value = null
+                            attempt += 1
+                        },
+                        modifier = Modifier.focusRequester(retryFocus),
+                    ) { Text("Retry") }
+                },
+                dismissButton = {
+                    Row {
+                        if (supportTelegram.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    val handle = supportTelegram.trim().removePrefix("@")
+                                    if (handle.isNotBlank()) {
+                                        uriHandler.openUri("https://t.me/$handle")
+                                    }
+                                },
+                            ) { Text("Telegram") }
+                        }
+                        TextButton(
                             onClick = {
                                 errorMessage.value = null
-                                playbackState.intValue = Player.STATE_IDLE
-                                controlsVisible = true
-                                attempt += 1
-                            },
-                            modifier = Modifier.focusRequester(retryFocus),
-                        ) { Text("Retry") }
-                        Button(
-                            onClick = {
-                                controlsVisible = true
                                 showChannels = true
                             },
                         ) { Text("Channel list") }
                     }
-                }
-            }
+                },
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(22.dp),
+            )
         }
     }
 }
@@ -715,7 +614,7 @@ private fun PlayerButton(
                 indication = LocalIndication.current,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
         Text(
             text = text,
@@ -796,10 +695,10 @@ private fun ChannelListItem(
 @OptIn(UnstableApi::class)
 private fun createPlayer(
     context: Context,
-    channel: Channel,
+    channels: List<Channel>,
+    startUrl: String,
     autoPlay: Boolean,
-    errorMessage: MutableState<String?>,
-    playbackState: MutableIntState,
+    errorMessage: androidx.compose.runtime.MutableState<String?>,
 ): ExoPlayer {
     val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -808,17 +707,46 @@ private fun createPlayer(
         .followSslRedirects(true)
         .build()
 
+    val headersByUrl = linkedMapOf<String, Map<String, String>>()
+    val headersByHost = linkedMapOf<String, Map<String, String>>()
+    channels.forEach { channel ->
+        headersByUrl[channel.url] = channel.headers
+        val host = runCatching { java.net.URI(channel.url).host }.getOrNull()
+        if (!host.isNullOrBlank()) {
+            headersByHost.putIfAbsent(host, channel.headers)
+        }
+    }
+
     val httpDataSource = OkHttpDataSource.Factory(httpClient)
         .setUserAgent(UrlUtils.UA)
-        .setDefaultRequestProperties(channel.headers)
 
-    val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSource)
+    val resolvingDataSource = ResolvingDataSource.Factory(httpDataSource) { dataSpec ->
+        val exact = headersByUrl[dataSpec.uri.toString()]
+        val host = dataSpec.uri.host
+        dataSpec.withRequestHeaders(exact ?: (host?.let { headersByHost[it] } ?: emptyMap()))
+    }
+
+    val dataSourceFactory = DefaultDataSource.Factory(context, resolvingDataSource)
     val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
 
     val audioAttributes = AudioAttributes.Builder()
         .setUsage(C.USAGE_MEDIA)
         .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
         .build()
+
+    val mediaItems = channels.map { item ->
+        MediaItem.Builder()
+            .setUri(item.url)
+            .setMediaId(item.url)
+            .setMimeType(mimeTypeFor(item.url))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(displayName(item.name))
+                    .build(),
+            )
+            .build()
+    }
+    val startIndex = channels.indexOfFirst { it.url == startUrl }.coerceAtLeast(0)
 
     return ExoPlayer.Builder(context)
         .setMediaSourceFactory(mediaSourceFactory)
@@ -831,18 +759,16 @@ private fun createPlayer(
         .setHandleAudioBecomingNoisy(true)
         .build()
         .apply {
+            setMediaItems(mediaItems, startIndex, 0L)
             playWhenReady = autoPlay
+            prepare()
             addListener(object : Player.Listener {
-                override fun onPlaybackStateChanged(state: Int) {
-                    playbackState.intValue = state
-                }
-
                 override fun onPlayerError(error: PlaybackException) {
-                    val detail = error.cause?.message
-                    errorMessage.value = buildString {
-                        append(error.errorCodeName)
-                        if (!detail.isNullOrBlank()) append(" · ").append(detail)
-                    }
+                    val code = error.errorCodeName
+                        .replace('_', ' ')
+                        .lowercase()
+                        .replaceFirstChar { it.uppercase() }
+                    errorMessage.value = "$code. The stream could not be played."
                 }
             })
         }
@@ -858,18 +784,6 @@ private fun aspectLabel(mode: Int): String = when (mode) {
     AspectRatioFrameLayout.RESIZE_MODE_FIT -> "Fit"
     AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Zoom"
     else -> "Fill"
-}
-
-private fun formatTime(ms: Long): String {
-    val totalSeconds = (ms.coerceAtLeast(0L) / 1000L)
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
-    } else {
-        "%d:%02d".format(minutes, seconds)
-    }
 }
 
 private fun displayName(name: String): String =

@@ -22,16 +22,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,8 +41,6 @@ import com.johirxofficial.beta.data.Settings
 import com.johirxofficial.beta.ui.theme.Accent
 
 data class SettingsActions(
-    val saveApiUrl: (String) -> Unit,
-    val resetApiUrl: () -> Unit,
     val setAutoPlay: (Boolean) -> Unit,
     val setShowLogos: (Boolean) -> Unit,
     val setTheme: (String) -> Unit,
@@ -65,7 +58,6 @@ data class SettingsActions(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
-    apiUrl: String,
     autoPlay: Boolean,
     showLogos: Boolean,
     theme: String,
@@ -76,11 +68,11 @@ fun SettingsSheet(
     update: AppUpdate?,
     updateAvailable: Boolean,
     updateState: UpdateUiState,
+    supportTelegram: String,
     onDismiss: () -> Unit,
     actions: SettingsActions,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var url by remember(apiUrl) { mutableStateOf(apiUrl) }
     val uriHandler = LocalUriHandler.current
 
     ModalBottomSheet(
@@ -343,42 +335,6 @@ fun SettingsSheet(
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
             Text(
-                text = "JSON API",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = "Categories and channels load from this URL. You can use your own server.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedTextField(
-                value = url,
-                onValueChange = { url = it },
-                label = { Text("API URL") },
-                placeholder = { Text("https://example.com/categories.json") },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Button(
-                    onClick = {
-                        actions.saveApiUrl(url)
-                        onDismiss()
-                    },
-                    enabled = url.isNotBlank(),
-                ) { Text("Save") }
-                TextButton(onClick = { url = BuildConfig.DEFAULT_API_URL }) { Text("My server") }
-                TextButton(onClick = { url = BuildConfig.FALLBACK_API_URL }) { Text("Public") }
-            }
-            TextButton(onClick = {
-                actions.resetApiUrl()
-                onDismiss()
-            }) { Text("Reset to default") }
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-            Text(
                 text = "Storage",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
@@ -430,8 +386,17 @@ fun SettingsSheet(
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
             )
+            val telegramHandle = supportTelegram.trim().removePrefix("@")
+            if (telegramHandle.isNotBlank()) {
+                TextButton(
+                    onClick = { uriHandler.openUri("https://t.me/$telegramHandle") },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                ) {
+                    Text("Telegram: @$telegramHandle")
+                }
+            }
             Text(
-                text = "Open source · MIT License · Kotlin + Jetpack Compose + Media3",
+                text = "Private data service · no cache · Kotlin + Jetpack Compose + Media3",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

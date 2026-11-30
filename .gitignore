@@ -24,7 +24,12 @@ captures/
 *.jks
 *.keystore
 
+# Python
+__pycache__/
+*.pyc
+
 # Windows desktop app
 desktop/node_modules/
 desktop/release/
 desktop/dist/
+desktop/bin/

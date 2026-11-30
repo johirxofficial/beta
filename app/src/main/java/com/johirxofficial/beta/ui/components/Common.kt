@@ -21,11 +21,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,7 +83,16 @@ fun ErrorState(
     message: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    supportTelegram: String? = null,
 ) {
+    val uriHandler = LocalUriHandler.current
+    val handle = supportTelegram
+        ?.trim()
+        ?.removePrefix("@")
+        ?.removePrefix("https://t.me/")
+        ?.removePrefix("t.me/")
+        ?.takeIf { it.isNotBlank() }
+
     Column(
         modifier = modifier.fillMaxWidth().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -104,6 +115,18 @@ fun ErrorState(
             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Retry")
+        }
+        if (handle != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Urgent help: Telegram @$handle",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            TextButton(onClick = { uriHandler.openUri("https://t.me/$handle") }) {
+                Text("Contact on Telegram")
+            }
         }
     }
 }

@@ -1,18 +1,17 @@
 {
   "name": "beta-desktop",
   "productName": "beta",
-  "version": "5.2.3",
+  "version": "5.3.0",
   "description": "beta — watch live",
   "author": "johirxofficial",
   "license": "MIT",
   "main": "main.js",
   "scripts": {
+    "fetch-mpv": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-mpv.ps1",
+    "prestart": "npm run fetch-mpv",
     "start": "electron .",
+    "predist": "npm run fetch-mpv",
     "dist": "electron-builder --win portable --x64"
-  },
-  "dependencies": {
-    "hls.js": "^1.5.17",
-    "mpegts.js": "^1.7.3"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -25,11 +24,22 @@
       "output": "release",
       "buildResources": "assets"
     },
+    "extraResources": [
+      {
+        "from": "bin/mpv",
+        "to": "mpv",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
     "win": {
       "target": [
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "assets/icon.ico"
@@ -37,5 +47,8 @@
     "portable": {
       "artifactName": "beta-${version}-portable.exe"
     }
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
   }
 }

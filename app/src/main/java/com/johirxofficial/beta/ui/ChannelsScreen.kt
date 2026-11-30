@@ -6,6 +6,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -51,9 +53,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -70,6 +74,7 @@ import com.johirxofficial.beta.ui.components.ErrorState
 import com.johirxofficial.beta.ui.components.Pill
 import com.johirxofficial.beta.ui.components.TruncatedMeta
 import com.johirxofficial.beta.ui.theme.Accent
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -80,6 +85,7 @@ fun ChannelsScreen(
     favorites: List<Channel>,
     channelLayout: String,
     channelGridColumns: Int,
+    supportTelegram: String,
     onBack: () -> Unit,
     onQueryChange: (String) -> Unit,
     onGroupChange: (String?) -> Unit,
@@ -87,6 +93,8 @@ fun ChannelsScreen(
     onPlay: (Channel) -> Unit,
     onToggleFavorite: (Channel) -> Unit,
 ) {
+    val groupListState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val groups = remember(state.channels) {
         state.channels
             .mapNotNull { it.group?.trim()?.takeIf { group -> group.isNotEmpty() } }
@@ -186,6 +194,8 @@ fun ChannelsScreen(
 
             if (groups.size > 1) {
                 LazyRow(
+                    state = groupListState,
+                    modifier = Modifier.focusGroup(),
                     contentPadding = PaddingValues(horizontal = layout.padding.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -198,9 +208,14 @@ fun ChannelsScreen(
                                 selectedContainerColor = Accent.copy(alpha = 0.2f),
                                 selectedLabelColor = Accent,
                             ),
+                            modifier = Modifier.onFocusChanged { focus ->
+                                if (focus.isFocused) {
+                                    scope.launch { groupListState.animateScrollToItem(0) }
+                                }
+                            },
                         )
                     }
-                    items(groups, key = { "chip_$it" }) { group ->
+                    itemsIndexed(groups, key = { _, group -> "chip_$group" }) { index, group ->
                         FilterChip(
                             selected = state.group == group,
                             onClick = { onGroupChange(if (state.group == group) null else group) },
@@ -209,6 +224,13 @@ fun ChannelsScreen(
                                 selectedContainerColor = Accent.copy(alpha = 0.2f),
                                 selectedLabelColor = Accent,
                             ),
+                            modifier = Modifier.onFocusChanged { focus ->
+                                if (focus.isFocused) {
+                                    scope.launch {
+                                        groupListState.animateScrollToItem(index + 1)
+                                    }
+                                }
+                            },
                         )
                     }
                 }
@@ -223,7 +245,11 @@ fun ChannelsScreen(
 
                 state.error != null && state.channels.isEmpty() -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        ErrorState(message = state.error.orEmpty(), onRetry = onRetry)
+                        ErrorState(
+                            message = state.error.orEmpty(),
+                            onRetry = onRetry,
+                            supportTelegram = supportTelegram,
+                        )
                     }
                 }
 
@@ -478,8 +504,7 @@ private fun ChannelRow(
             ) {
                 channel.quality?.let { quality -> Pill(text = quality) }
                 TruncatedMeta(
-                    text = channel.group?.takeIf { it.isNotBlank() }
-                        ?: channel.url.substringBefore('?'),
+                    text = channel.group?.takeIf { it.isNotBlank() } ?: "Live TV",
                     modifier = Modifier.weight(1f, fill = false),
                 )
             }

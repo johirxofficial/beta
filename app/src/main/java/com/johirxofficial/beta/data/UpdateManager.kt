@@ -40,7 +40,7 @@ class UpdateManager(private val context: Context) {
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw IOException("HTTP ${response.code} — ${UrlUtils.hostOf(apkUrl)}")
+                    throw IOException("The update server answered with HTTP ${response.code}.")
                 }
                 val body = response.body ?: throw IOException("Empty response")
                 val total = body.contentLength()

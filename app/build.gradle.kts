@@ -12,23 +12,43 @@ android {
         applicationId = "com.johirxofficial.beta"
         minSdk = 21
         targetSdk = 35
-        versionCode = 523
-        versionName = "5.2.3"
+        versionCode = 530
+        versionName = "5.3.0"
 
         buildConfigField("String", "DEVELOPER", "\"johirxofficial\"")
         buildConfigField("String", "PROJECT_URL", "\"https://github.com/johirxofficial/beta\"")
+        buildConfigField(
+            "String",
+            "RELEASE_API_URL",
+            "\"https://api.github.com/repos/johirxofficial/beta/releases/latest\"",
+        )
 
-        // Primary API (changeable in-app). The public catalog is only used by the
-        // "Public" preset in Settings, never as an automatic fallback.
+        // The data endpoint is intentionally not shown anywhere in the UI. It can still be
+        // changed for a private build with -Pbeta.apiUrl=... or by editing this value.
+        val apiUrl = providers.gradleProperty("beta.apiUrl").orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "http://10.31.253.82/live/api/data.json"
         buildConfigField(
             "String",
             "DEFAULT_API_URL",
-            "\"http://10.31.253.82/live/api/data.json\"",
+            "\"${apiUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
+
+        // Used by the "data service is down" dialog. Override with
+        // -Pbeta.telegramUsername=@your_handle, or set support.telegram in the catalog.
+        val telegramHandle = providers.gradleProperty("beta.telegramUsername").orNull
+            ?.trim()
+            ?.removePrefix("https://t.me/")
+            ?.removePrefix("http://t.me/")
+            ?.removePrefix("t.me/")
+            ?.trimStart('@')
+            ?.takeIf { it.isNotEmpty() }
+            ?: "johirxofficial"
         buildConfigField(
             "String",
-            "FALLBACK_API_URL",
-            "\"https://raw.githubusercontent.com/johirxofficial/beta/main/docs/api/categories.json\"",
+            "TELEGRAM_USERNAME",
+            "\"@${telegramHandle.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
 
         resourceConfigurations += listOf("en")

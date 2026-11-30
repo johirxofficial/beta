@@ -13,9 +13,10 @@ import com.johirxofficial.beta.data.Channel
 import com.johirxofficial.beta.data.Repository
 import com.johirxofficial.beta.data.Settings
 import com.johirxofficial.beta.data.UpdateManager
-import com.johirxofficial.beta.data.UrlUtils
 import com.johirxofficial.beta.data.UserDataStore
+import com.johirxofficial.beta.data.compareVersions
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -29,8 +30,7 @@ data class HomeUiState(
     val categories: List<Category> = emptyList(),
     val favorites: List<Channel> = emptyList(),
     val recent: List<Channel> = emptyList(),
-    val apiUrl: String = "",
-    val apiHost: String = "",
+    val supportTelegram: String = BuildConfig.TELEGRAM_USERNAME,
     val autoPlay: Boolean = true,
     val showLogos: Boolean = true,
     val theme: String = Settings.THEME_SYSTEM,
@@ -69,8 +69,6 @@ class MainViewModel(
 
     var home by mutableStateOf(
         HomeUiState(
-            apiUrl = settings.apiUrl,
-            apiHost = UrlUtils.hostOf(settings.apiUrl),
             autoPlay = settings.autoPlay,
             showLogos = settings.showLogos,
             theme = settings.theme,
@@ -80,6 +78,7 @@ class MainViewModel(
             channelGridColumns = settings.channelGridColumns,
             favorites = userData.favorites(),
             recent = userData.recent(),
+            supportTelegram = BuildConfig.TELEGRAM_USERNAME,
         ),
     )
         private set
@@ -93,19 +92,24 @@ class MainViewModel(
     var updateState by mutableStateOf(UpdateUiState())
         private set
 
+    private var releaseCheckJob: Job? = null
+
     val updateAvailable: Boolean
         get() {
             val update = home.update ?: return false
-            if (update.isNewerThan(BuildConfig.VERSION_CODE)) return true
-            val latest = update.latestVersion?.trim()?.removePrefix("v") ?: return false
-            return latest.isNotEmpty() && latest != BuildConfig.VERSION_NAME
+            if (update.versionCode?.let { it > BuildConfig.VERSION_CODE } == true) return true
+            return update.isNewerThanVersion(BuildConfig.VERSION_NAME)
         }
 
     init {
         loadCategories()
+        checkForReleaseUpdate()
     }
 
-    fun refresh() = loadCategories()
+    fun refresh() {
+        loadCategories()
+        checkForReleaseUpdate()
+    }
 
     fun openCategory(category: Category) {
         channels = ChannelsUiState(category = category, loading = true)
@@ -131,6 +135,12 @@ class MainViewModel(
         home = home.copy(recent = userData.addRecent(channel))
     }
 
+    /** Play from Home so the player queue is the channel, favorites and history. */
+    fun playFromHome(channel: Channel) {
+        channels = ChannelsUiState()
+        play(channel)
+    }
+
     fun toggleFavorite(channel: Channel) {
         val favorites = userData.toggleFavorite(channel)
         val added = favorites.any { it.url == channel.url }
@@ -138,17 +148,6 @@ class MainViewModel(
             favorites = favorites,
             message = if (added) "${channel.name} added to favorites" else "${channel.name} removed from favorites",
         )
-    }
-
-    fun saveApiUrl(url: String) {
-        if (url.isBlank()) return
-        settings.apiUrl = url
-        restartCatalog()
-    }
-
-    fun resetApiUrl() {
-        settings.resetApiUrl()
-        restartCatalog()
     }
 
     fun setAutoPlay(enabled: Boolean) {
@@ -197,7 +196,7 @@ class MainViewModel(
     fun downloadUpdate() {
         val update = home.update ?: return
         val apkUrl = update.apkUrl ?: run {
-            updateState = UpdateUiState(error = "No update link yet — add apk_url to the API.")
+            updateState = UpdateUiState(error = "No download link is available yet.")
             return
         }
         if (updateState.downloading) return
@@ -227,7 +226,9 @@ class MainViewModel(
     }
 
     fun openUpdateLink() {
-        val url = home.update?.apkUrl ?: "${BuildConfig.PROJECT_URL}/releases/latest"
+        val url = home.update?.releaseUrl
+            ?: home.update?.apkUrl
+            ?: "${BuildConfig.PROJECT_URL}/releases/latest"
         updateManager.openInBrowser(url)
     }
 
@@ -235,19 +236,6 @@ class MainViewModel(
         if (updateState.message != null || updateState.error != null) {
             updateState = updateState.copy(message = null, error = null)
         }
-    }
-
-    private fun restartCatalog() {
-        channels = ChannelsUiState()
-        home = home.copy(
-            categories = emptyList(),
-            loading = true,
-            refreshing = false,
-            error = null,
-            apiUrl = settings.apiUrl,
-            apiHost = UrlUtils.hostOf(settings.apiUrl),
-        )
-        loadCategories()
     }
 
     private fun loadCategories() {
@@ -266,9 +254,10 @@ class MainViewModel(
                     error = null,
                     categories = catalog.categories,
                     notices = catalog.notices,
-                    update = catalog.update,
-                    apiUrl = settings.apiUrl,
-                    apiHost = UrlUtils.hostOf(settings.apiUrl),
+                    update = preferredUpdate(home.update, catalog.update),
+                    supportTelegram = catalog.supportTelegram
+                        ?.takeIf { it.isNotBlank() }
+                        ?: BuildConfig.TELEGRAM_USERNAME,
                 )
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -279,11 +268,28 @@ class MainViewModel(
                     refreshing = false,
                     error = message,
                     message = if (home.categories.isEmpty()) null else message,
-                    apiUrl = settings.apiUrl,
-                    apiHost = UrlUtils.hostOf(settings.apiUrl),
                 )
             }
         }
+    }
+
+    private fun checkForReleaseUpdate() {
+        releaseCheckJob?.cancel()
+        releaseCheckJob = viewModelScope.launch {
+            val release = runCatching { repository.latestRelease() }.getOrNull() ?: return@launch
+            home = home.copy(update = preferredUpdate(home.update, release))
+        }
+    }
+
+    private fun preferredUpdate(current: AppUpdate?, candidate: AppUpdate?): AppUpdate? {
+        if (candidate == null) return current
+        if (current == null) return candidate
+        if (candidate.versionCode != null && current.versionCode == null) {
+            return if (candidate.isNewerThanVersion(current.latestVersion.orEmpty())) candidate else current
+        }
+        val currentVersion = current.latestVersion.orEmpty()
+        val candidateVersion = candidate.latestVersion.orEmpty()
+        return if (compareVersions(candidateVersion, currentVersion) > 0) candidate else current
     }
 
     private fun loadChannels(category: Category) {
@@ -319,8 +325,8 @@ class MainViewModel(
 }
 
 private fun Throwable.readableMessage(): String = when (this) {
-    is UnknownHostException -> "Server not found — check your internet connection or the API URL."
-    is SocketTimeoutException -> "The server took too long to respond — please try again."
-    is IOException -> message ?: "Network problem"
-    else -> message ?: this::class.java.simpleName
+    is UnknownHostException -> "The data service could not be reached. Check your internet connection."
+    is SocketTimeoutException -> "The data service took too long to respond. Please try again."
+    is IOException -> "The service could not be reached. Check your internet connection."
+    else -> "Something went wrong while loading the data service."
 }

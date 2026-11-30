@@ -3,8 +3,8 @@
 /* beta — Windows desktop client (Electron renderer). */
 
 const DEFAULT_API = 'http://10.31.253.82/live/api/data.json';
-const PUBLIC_API = 'https://raw.githubusercontent.com/johirxofficial/beta/main/docs/api/categories.json';
 const PROJECT_URL = 'https://github.com/johirxofficial/beta';
+const GITHUB_RELEASE_API = 'https://api.github.com/repos/johirxofficial/beta/releases/latest';
 
 const GRADIENTS = [
   ['#0E7490', '#0B3C47'],
@@ -19,9 +19,6 @@ const GRADIENTS = [
   ['#9D174D', '#3B0720'],
 ];
 
-const ASPECTS = ['contain', 'cover', 'fill'];
-const ASPECT_LABELS = ['FIT', 'ZOOM', 'STRETCH'];
-
 const state = {
   apiUrl: localStorage.getItem('beta.apiUrl') || DEFAULT_API,
   categories: [],
@@ -34,14 +31,17 @@ const state = {
   activeGroup: null,
   query: '',
   current: null,
-  aspect: 0,
   columns: Number(localStorage.getItem('beta.columns') || '0') || 0,
   homeLayout: localStorage.getItem('beta.homeLayout') || 'grid',
   channelLayout: localStorage.getItem('beta.channelLayout') || 'list',
   channelColumns: Number(localStorage.getItem('beta.channelColumns') || '2') || 2,
-  hls: null,
-  mpegts: null,
-  appVersion: '5.2.3',
+  supportTelegram: '@johirxofficial',
+  nativeActive: false,
+  releaseChecking: false,
+  updatePrompted: null,
+  updateDismissed: null,
+  appVersion: '5.3.0',
+  versionCode: 530,
 };
 
 /* ---------------------------------------------------------------- helpers */
@@ -63,14 +63,6 @@ function stripBom(text) {
 
 function isStreamUrl(url) {
   return typeof url === 'string' && /^https?:\/\//i.test(url.trim());
-}
-
-function hostOf(url) {
-  try {
-    return new URL(url).host;
-  } catch (error) {
-    return '';
-  }
 }
 
 function prettyName(url) {
@@ -125,14 +117,14 @@ function firstString(object, keys) {
 
 function messageFor(error) {
   const text = String((error && error.message) || error || 'Unknown error');
-  if (/invalid url/i.test(text)) return 'The API URL is not valid.';
-  if (/timeout/i.test(text)) return 'The server took too long to respond.';
+  if (/invalid url/i.test(text)) return 'The data service address is not valid.';
+  if (/timeout/i.test(text)) return 'The data service took too long to respond.';
   const http = /HTTP\s+(\d+)/i.exec(text);
-  if (http) return 'The server answered with HTTP ' + http[1] + '.';
+  if (http) return 'The data service answered with HTTP ' + http[1] + '.';
   if (/ENOTFOUND|ECONNREFUSED|EAI_AGAIN|ETIMEDOUT|network|fetch failed/i.test(text)) {
-    return 'The server could not be reached. Check your internet connection or API URL.';
+    return 'The data service could not be reached. Check your internet connection.';
   }
-  return text;
+  return 'The data service is unavailable.';
 }
 
 async function fetchText(url) {
@@ -154,6 +146,56 @@ function openExternal(url) {
 
 function normalizeVersion(value) {
   return String(value || '').trim().replace(/^v/i, '');
+}
+
+function normalizeTelegram(value) {
+  const handle = String(value || '')
+    .trim()
+    .replace(/^https?:\/\/t\.me\//i, '')
+    .replace(/^t\.me\//i, '')
+    .replace(/^@+/, '');
+  return handle ? '@' + handle : '';
+}
+
+function telegramUrl(value) {
+  const handle = normalizeTelegram(value).replace(/^@/, '');
+  return handle ? 'https://t.me/' + handle : PROJECT_URL;
+}
+
+function openTelegram() {
+  openExternal(telegramUrl(state.supportTelegram));
+}
+
+function versionNewer(left, right) {
+  const a = normalizeVersion(left).split(/[.+-]/).map((part) => parseInt(part, 10) || 0);
+  const b = normalizeVersion(right).split(/[.+-]/).map((part) => parseInt(part, 10) || 0);
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index += 1) {
+    const first = a[index] || 0;
+    const second = b[index] || 0;
+    if (first !== second) return first > second;
+  }
+  return false;
+}
+
+function updateAvailable(update) {
+  if (!update) return false;
+  const code = Number(update.version_code || update.versionCode || 0) || 0;
+  const currentCode = Number(state.versionCode || 0) || 0;
+  if (code > 0 && currentCode > 0 && code > currentCode) return true;
+  const latest = normalizeVersion(update.latest_version || update.version_name || update.version);
+  return Boolean(latest) && versionNewer(latest, state.appVersion);
+}
+
+function preferredUpdate(current, candidate) {
+  if (!candidate) return current;
+  if (!current) return candidate;
+  const currentVersion = normalizeVersion(current.latest_version || current.version_name || current.version);
+  const candidateVersion = normalizeVersion(candidate.latest_version || candidate.version_name || candidate.version);
+  if (versionNewer(candidateVersion, currentVersion)) return candidate;
+  const currentCode = Number(current.version_code || current.versionCode || 0) || 0;
+  const candidateCode = Number(candidate.version_code || candidate.versionCode || 0) || 0;
+  return candidateCode > currentCode ? candidate : current;
 }
 
 /* --------------------------------------------------------------- parsing */
@@ -238,16 +280,28 @@ function parseCatalog(text) {
       categories: data.map((item, index) => normalizeCategory(item, index)).filter(Boolean),
       notices: [],
       update: null,
+      supportTelegram: null,
     };
   }
   const catalog = data.catalog && typeof data.catalog === 'object' && !Array.isArray(data.catalog)
     ? data.catalog
     : data;
   const list = Array.isArray(catalog.categories) ? catalog.categories : [];
+  const support = data.support && typeof data.support === 'object'
+    ? data.support
+    : data.contact && typeof data.contact === 'object'
+      ? data.contact
+      : null;
   return {
     categories: list.map((item, index) => normalizeCategory(item, index)).filter(Boolean),
     notices: collectNotices(data),
     update: data.update || data.app_update || data.appUpdate || catalog.update || null,
+    supportTelegram: normalizeTelegram(
+      (support && (support.telegram || support.telegram_username || support.tg)) ||
+      data.telegram ||
+      data.telegram_username ||
+      ''
+    ) || null,
   };
 }
 
@@ -390,9 +444,8 @@ function renderTicker() {
 }
 
 function renderFooter() {
-  const host = hostOf(state.apiUrl);
   $('foot-version').textContent = 'beta desktop v' + state.appVersion;
-  $('foot-host').textContent = host ? host + ' \u00b7 no cache, always fresh' : 'Fresh from API \u00b7 no cache';
+  $('foot-host').textContent = 'Private data service \u00b7 no cache, always fresh';
 }
 
 function applyLayout() {
@@ -596,17 +649,21 @@ async function loadCatalog() {
 
     state.categories = catalog.categories;
     state.notices = catalog.notices;
-    state.update = catalog.update;
+    state.update = preferredUpdate(state.update, catalog.update);
+    if (catalog.supportTelegram) state.supportTelegram = catalog.supportTelegram;
 
     renderTicker();
     renderFooter();
     renderCategories();
     renderFavorites();
     renderSettings();
+    maybePromptUpdate();
   } catch (error) {
     const message = messageFor(error);
     $('category-count').textContent = 'Unavailable';
     showConnectionDialog(message);
+  } finally {
+    checkGitHubRelease();
   }
 }
 
@@ -631,13 +688,20 @@ async function openCategory(category) {
     renderChannelList();
   } catch (error) {
     $('channels-meta').textContent = 'Could not load channels';
+    const help = state.supportTelegram
+      ? '<p class="muted small">Urgent help: Telegram ' + escapeHtml(state.supportTelegram) + '</p>' +
+        '<button class="ghost" id="btn-channels-telegram">Telegram help</button>'
+      : '';
     $('channel-list').innerHTML =
       '<div style="padding:22px 4px">' +
       '<p class="muted">' + escapeHtml(messageFor(error)) + '</p>' +
       '<button class="primary" id="btn-channels-retry">Retry</button>' +
+      help +
       '</div>';
     const retry = $('btn-channels-retry');
     if (retry) retry.addEventListener('click', () => openCategory(category));
+    const telegram = $('btn-channels-telegram');
+    if (telegram) telegram.addEventListener('click', openTelegram);
   }
 }
 
@@ -672,145 +736,28 @@ function toggleFavorite(channel) {
       logo: channel.logo || null,
       group: channel.group || null,
       quality: channel.quality || null,
+      headers: channel.headers || {},
     });
   }
   localStorage.setItem('beta.favorites', JSON.stringify(state.favorites));
   renderFavorites();
   if (state.channels.length) renderChannelList();
-  updatePlayerFavorite();
 }
 
 /* ---------------------------------------------------------------- playback */
 
-function destroyPlayers() {
-  if (state.hls) {
-    try { state.hls.destroy(); } catch (error) { /* ignore */ }
-    state.hls = null;
-  }
-  if (state.mpegts) {
-    try { state.mpegts.destroy(); } catch (error) { /* ignore */ }
-    state.mpegts = null;
-  }
-  const video = $('video');
-  try { video.pause(); } catch (error) { /* ignore */ }
-  video.removeAttribute('src');
-  try { video.load(); } catch (error) { /* ignore */ }
-}
-
-function startPlayback(channel) {
-  destroyPlayers();
-  const video = $('video');
-  const url = channel.url.split('#')[0];
-  const lower = url.toLowerCase();
-  const headers = channel.headers || {};
-
-  $('player-error').classList.add('hidden');
-  video.onerror = () => showPlayerError('This stream could not be played. Try another channel or server.');
-
-  if (lower.indexOf('.m3u8') >= 0 && window.Hls && window.Hls.isSupported()) {
-    const hls = new window.Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 30 });
-    state.hls = hls;
-    hls.loadSource(url);
-    hls.attachMedia(video);
-    if (Object.keys(headers).length) {
-      hls.config.xhrSetup = (xhr) => {
-        Object.keys(headers).forEach((key) => {
-          try { xhr.setRequestHeader(key, headers[key]); } catch (error) { /* ignore */ }
-        });
-      };
-    }
-    hls.on(window.Hls.Events.ERROR, (_event, data) => {
-      if (!data || !data.fatal) return;
-      showPlayerError(data.type === window.Hls.ErrorTypes.NETWORK_ERROR
-        ? 'Network error while loading this HLS stream.'
-        : 'This HLS stream failed to play.');
-    });
-    video.play().catch(() => { /* the user can press play */ });
-    return;
-  }
-
-  if (
-    (lower.indexOf('.ts') >= 0 || lower.indexOf('.flv') >= 0 || lower.indexOf('.mpegts') >= 0) &&
-    window.mpegts && window.mpegts.isSupported()
-  ) {
-    const type = lower.indexOf('.flv') >= 0 ? 'flv' : 'mpegts';
-    const player = window.mpegts.createPlayer(
-      { type, isLive: true, url },
-      { enableWorker: true, liveBufferLatencyChasing: true }
-    );
-    state.mpegts = player;
-    player.attachMediaElement(video);
-    player.load();
-    player.on(window.mpegts.Events.ERROR, () => showPlayerError('MPEG-TS stream failed. Try again or pick another channel.'));
-    player.play().catch(() => { /* the user can press play */ });
-    return;
-  }
-
-  video.src = url;
-  video.play().catch(() => showPlayerError('Autoplay is blocked. Press play in the player controls.'));
-}
-
 function showPlayerError(message) {
-  $('player-error-text').textContent = message;
+  const text = String(message || 'The native player could not start.');
+  $('player-error-text').textContent =
+    text + (state.supportTelegram ? '\n\nUrgent help: Telegram ' + state.supportTelegram : '');
   $('player-error').classList.remove('hidden');
 }
 
-function playChannel(channel) {
-  if (!channel) return;
-  state.current = channel;
-  state.aspect = 0;
-  $('player-title').textContent = displayName(channel.name);
-  $('player-sub').textContent = channel.group || hostOf(channel.url);
-  $('player-error').classList.add('hidden');
-  closePlayerChannels();
-  applyAspect();
-  updatePlayerFavorite();
-  showView('player');
-  showPlayerControls();
-  startPlayback(channel);
-}
-
-function changeDesktopChannel(step) {
-  const list = playerChannelSource();
-  if (!list.length) return;
-  const index = state.current ? list.findIndex((item) => item.url === state.current.url) : -1;
-  const base = index >= 0 ? index : 0;
-  const target = list[(base + step + list.length) % list.length];
-  if (target && (!state.current || target.url !== state.current.url)) playChannel(target);
-}
-
-function updatePlayerFavorite() {
-  const button = $('btn-player-favorite');
-  if (!button) return;
-  const favorite = state.current && state.favorites.some((item) => item.url === state.current.url);
-  button.style.color = favorite ? 'var(--accent)' : '';
-}
-
-function applyAspect() {
-  $('video').style.objectFit = ASPECTS[state.aspect];
-  $('btn-aspect').textContent = ASPECT_LABELS[state.aspect];
-}
-
-let playerControlsTimer = null;
-
-function showPlayerControls() {
-  const player = $('player-view');
-  player.classList.remove('controls-hidden');
-  if (playerControlsTimer) clearTimeout(playerControlsTimer);
-  playerControlsTimer = setTimeout(() => {
-    if (!player.classList.contains('hidden') && !$('video').paused) {
-      player.classList.add('controls-hidden');
-    }
-  }, 3500);
-}
-
-function closePlayer() {
-  destroyPlayers();
-  state.current = null;
-  if (playerControlsTimer) clearTimeout(playerControlsTimer);
-  $('player-view').classList.remove('controls-hidden');
-  closePlayerChannels();
-  showView(state.category ? 'channels' : 'home');
+function stopNativePlayer() {
+  state.nativeActive = false;
+  if (window.betaapi && typeof window.betaapi.playerStop === 'function') {
+    window.betaapi.playerStop().catch(() => {});
+  }
 }
 
 function playerChannelSource() {
@@ -822,50 +769,64 @@ function playerChannelSource() {
   return list;
 }
 
-function renderPlayerChannels() {
+function nativePayload(channel) {
   const list = playerChannelSource();
-  const container = $('player-channel-list');
-  container.innerHTML = list.length
-    ? list
-        .map((channel) => {
-          const current = state.current && channel.url === state.current.url;
-          return (
-            '<button class="player-channel' + (current ? ' current' : '') + '" data-url="' +
-            escapeHtml(channel.url) + '">' +
-            '<span class="name">' + escapeHtml(displayName(channel.name)) + '</span>' +
-            '<span class="sub">' + escapeHtml(channel.group || 'Channel') + '</span>' +
-            (current ? '<span class="playing">Playing</span>' : '') +
-            '</button>'
-          );
-        })
-        .join('')
-    : '<p class="muted small">No channels in this list.</p>';
+  const found = list.findIndex((item) => item.url === channel.url);
+  return {
+    index: found >= 0 ? found : 0,
+    channels: list.map((item) => ({
+      name: item.name,
+      url: item.url,
+      headers: item.headers || {},
+    })),
+  };
+}
 
-  container.querySelectorAll('.player-channel').forEach((button) => {
-    button.addEventListener('click', () => {
-      const channel = list.find((item) => item.url === button.dataset.url);
-      closePlayerChannels();
-      if (channel) playChannel(channel);
-    });
+function startNativePlayback(channel) {
+  $('player-error').classList.add('hidden');
+  if (!window.betaapi || typeof window.betaapi.playerStart !== 'function') {
+    state.nativeActive = false;
+    showPlayerError('The native player bridge is unavailable. Please reinstall beta.');
+    return;
+  }
+  state.nativeActive = true;
+  window.betaapi.playerStart(nativePayload(channel)).catch((error) => {
+    state.nativeActive = false;
+    showPlayerError(error && error.message ? error.message : 'The native player could not start.');
   });
 }
 
-function openPlayerChannels() {
-  renderPlayerChannels();
-  $('player-channels').classList.remove('hidden');
-  showPlayerControls();
+function playChannel(channel) {
+  if (!channel) return;
+  state.current = channel;
+  $('player-title').textContent = displayName(channel.name);
+  $('player-sub').textContent = channel.group || 'Live TV';
+  $('player-error').classList.add('hidden');
+  showView('player');
+  startNativePlayback(channel);
 }
 
-function closePlayerChannels() {
-  $('player-channels').classList.add('hidden');
+function closePlayer() {
+  stopNativePlayer();
+  state.current = null;
+  showView(state.category ? 'channels' : 'home');
 }
 
-function togglePlayerChannels() {
-  if ($('player-channels').classList.contains('hidden')) {
-    openPlayerChannels();
-  } else {
-    closePlayerChannels();
+function handlePlayerExited(payload) {
+  const wasActive = state.nativeActive;
+  state.nativeActive = false;
+  if (payload && payload.stopped) return;
+  if (!wasActive) return;
+  if (payload && payload.error) {
+    showPlayerError(payload.error);
+    return;
   }
+  if (payload && payload.code && payload.code !== 0) {
+    showPlayerError('The native player closed with an error. Try another channel.');
+    return;
+  }
+  state.current = null;
+  showView(state.category ? 'channels' : 'home');
 }
 
 /* ---------------------------------------------------------------- settings */
@@ -875,18 +836,18 @@ function renderSettings() {
   const latest = normalizeVersion(update.latest_version || update.version_name || update.version);
   $('current-version').textContent = 'Current v' + state.appVersion;
   $('latest-version').textContent = latest ? 'Latest v' + latest : 'Latest unknown';
-  $('update-note').textContent = update.message || update.notes || 'No update information in the API yet.';
-  const available = latest && latest !== normalizeVersion(state.appVersion);
+  $('update-note').textContent = update.message || update.notes || 'No update information yet.';
+  const available = updateAvailable(update);
   $('btn-update').textContent = available ? 'Download update' : 'Open release page';
   $('update-status').textContent = available
     ? 'A newer version is available for Windows.'
     : 'You are on the latest version.';
-  $('api-input').value = state.apiUrl;
   $('grid-select').value = String(state.columns);
   $('home-layout-select').value = state.homeLayout === 'list' ? 'list' : 'grid';
   $('channel-layout-select').value = state.channelLayout === 'grid' ? 'grid' : 'list';
   $('channel-columns-select').value = String(Math.min(4, Math.max(2, state.channelColumns || 2)));
-  $('settings-error').textContent = '';
+  const telegram = normalizeTelegram(state.supportTelegram);
+  $('btn-telegram').textContent = telegram ? 'Telegram ' + telegram : 'Telegram support';
 }
 
 function openSettings() {
@@ -898,32 +859,25 @@ function closeSettings() {
   $('settings-panel').classList.add('hidden');
 }
 
-function saveApi() {
-  const value = $('api-input').value.trim();
-  if (!isStreamUrl(value)) {
-    $('settings-error').textContent = 'Enter a valid http(s) API URL.';
-    return;
-  }
-  state.apiUrl = value;
-  localStorage.setItem('beta.apiUrl', value);
-  state.category = null;
-  state.channels = [];
-  state.activeGroup = null;
-  closeSettings();
-  showView('home');
-  loadCatalog();
-}
-
 function openUpdatePage() {
   const update = state.update || {};
-  openExternal(update.desktop_url || update.apk_url || PROJECT_URL);
+  openExternal(
+    update.desktop_url ||
+    update.release_url ||
+    update.html_url ||
+    update.apk_url ||
+    PROJECT_URL + '/releases/latest'
+  );
 }
 
 /* ------------------------------------------------------------------- dialog */
 
 function showConnectionDialog(message) {
+  const help = state.supportTelegram
+    ? '\n\nUrgent help: Telegram ' + state.supportTelegram
+    : '';
   $('dialog-text').textContent =
-    message + '\n\nThe main source did not respond. Reload, check for a new version, or close the app.';
+    message + '\n\nThe data service did not respond. Reload, check for a new version, or close the app.' + help;
   $('dialog').classList.remove('hidden');
 }
 
@@ -931,14 +885,82 @@ function hideConnectionDialog() {
   $('dialog').classList.add('hidden');
 }
 
+function showUpdateDialog() {
+  const update = state.update || {};
+  const latest = normalizeVersion(update.latest_version || update.version_name || update.version);
+  const note = update.message || update.notes || '';
+  $('update-dialog-text').textContent =
+    'A newer beta build is ready' + (latest ? ': v' + latest : '') +
+    '.\n\nUpdate now to get the latest fixes and native player improvements.' +
+    (note ? '\n\n' + note : '');
+  $('update-dialog').classList.remove('hidden');
+}
+
+function hideUpdateDialog() {
+  $('update-dialog').classList.add('hidden');
+}
+
+function maybePromptUpdate() {
+  if (!updateAvailable(state.update)) return;
+  const latest = normalizeVersion(
+    state.update.latest_version || state.update.version_name || state.update.version
+  );
+  if (!latest) return;
+  if (state.updateDismissed === latest || state.updatePrompted === latest) return;
+  state.updatePrompted = latest;
+  showUpdateDialog();
+}
+
+async function checkGitHubRelease() {
+  if (state.releaseChecking) return;
+  state.releaseChecking = true;
+  try {
+    const text = await fetchText(GITHUB_RELEASE_API);
+    const data = JSON.parse(text);
+    const tag = normalizeVersion(data.tag_name);
+    if (!tag) return;
+    const assets = Array.isArray(data.assets) ? data.assets : [];
+    const apk = assets.find((asset) => /\.apk$/i.test(asset.name || '') && /latest/i.test(asset.name || '')) ||
+      assets.find((asset) => /\.apk$/i.test(asset.name || ''));
+    const release = {
+      latest_version: tag,
+      version_code: null,
+      apk_url: (apk && apk.browser_download_url) ||
+        PROJECT_URL + '/releases/latest/download/beta-latest.apk',
+      desktop_url: data.html_url || PROJECT_URL + '/releases/latest',
+      message: String(data.body || '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .slice(0, 4)
+        .join(' '),
+    };
+    state.update = preferredUpdate(state.update, release);
+    renderSettings();
+    maybePromptUpdate();
+  } catch (error) {
+    /* The catalog update block remains the fallback. */
+  } finally {
+    state.releaseChecking = false;
+  }
+}
+
 /* --------------------------------------------------------------------- view */
 
 function showView(name) {
+  if (name !== 'player' && state.nativeActive) stopNativePlayer();
   $('home-view').classList.toggle('hidden', name !== 'home');
   $('channels-view').classList.toggle('hidden', name !== 'channels');
   $('player-view').classList.toggle('hidden', name !== 'player');
-  if (name !== 'player') closePlayerChannels();
   if (name !== 'home') closeSettings();
+}
+
+function goHome() {
+  state.category = null;
+  state.channels = [];
+  state.query = '';
+  state.activeGroup = null;
+  showView('home');
 }
 
 /* --------------------------------------------------------------------- init */
@@ -960,12 +982,9 @@ function init() {
   $('btn-settings-close').addEventListener('click', closeSettings);
   $('btn-update').addEventListener('click', openUpdatePage);
   $('btn-project').addEventListener('click', () => openExternal(PROJECT_URL));
-  $('btn-save-api').addEventListener('click', saveApi);
-  $('btn-my-server').addEventListener('click', () => { $('api-input').value = DEFAULT_API; });
-  $('btn-public').addEventListener('click', () => { $('api-input').value = PUBLIC_API; });
-  $('btn-reload-now').addEventListener('click', saveApi);
+  $('btn-telegram').addEventListener('click', openTelegram);
 
-  $('btn-back').addEventListener('click', () => showView('home'));
+  $('btn-back').addEventListener('click', goHome);
   $('btn-channels-refresh').addEventListener('click', () => {
     if (state.category) openCategory(state.category);
   });
@@ -974,21 +993,11 @@ function init() {
     renderChannelList();
   });
 
-  $('btn-player-back').addEventListener('click', closePlayer);
-  $('btn-player-prev').addEventListener('click', () => changeDesktopChannel(-1));
-  $('btn-player-next').addEventListener('click', () => changeDesktopChannel(1));
-  $('btn-player-channels').addEventListener('click', togglePlayerChannels);
-  $('btn-player-channels-close').addEventListener('click', closePlayerChannels);
+  $('btn-player-stop').addEventListener('click', closePlayer);
   $('btn-player-retry').addEventListener('click', () => {
-    if (state.current) startPlayback(state.current);
+    if (state.current) startNativePlayback(state.current);
   });
-  $('btn-aspect').addEventListener('click', () => {
-    state.aspect = (state.aspect + 1) % ASPECTS.length;
-    applyAspect();
-  });
-  $('btn-player-favorite').addEventListener('click', () => {
-    if (state.current) toggleFavorite(state.current);
-  });
+  $('btn-player-telegram').addEventListener('click', openTelegram);
 
   $('grid-select').addEventListener('change', (event) => {
     state.columns = Number(event.target.value) || 0;
@@ -1011,12 +1020,6 @@ function init() {
     applyLayout();
   });
 
-  $('video').addEventListener('play', showPlayerControls);
-  $('video').addEventListener('pause', showPlayerControls);
-  document.addEventListener('mousemove', () => {
-    if (!$('player-view').classList.contains('hidden')) showPlayerControls();
-  });
-
   $('btn-dialog-reload').addEventListener('click', () => {
     hideConnectionDialog();
     loadCatalog();
@@ -1025,38 +1028,47 @@ function init() {
     hideConnectionDialog();
     openSettings();
   });
+  $('btn-dialog-telegram').addEventListener('click', openTelegram);
   $('btn-dialog-close').addEventListener('click', () => window.close());
 
-  document.addEventListener('keydown', (event) => {
-    const playerOpen = !$('player-view').classList.contains('hidden');
-    if (playerOpen) {
-      const channelListOpen = !$('player-channels').classList.contains('hidden');
-      if (event.key === 'Escape') {
-        if (channelListOpen) closePlayerChannels(); else closePlayer();
-        return;
-      }
-      if (!channelListOpen && (event.key === 'ArrowLeft' || event.key === 'ArrowRight' ||
-          event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-        event.preventDefault();
-        changeDesktopChannel(event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1);
-        return;
-      }
-      if (event.key === 'c' || event.key === 'C' || event.key === 'l' || event.key === 'L') {
-        togglePlayerChannels();
-        return;
-      }
-      showPlayerControls();
-    }
-    if (event.key !== 'Escape') return;
-    if (!$('dialog').classList.contains('hidden')) { hideConnectionDialog(); return; }
-    if (!$('settings-panel').classList.contains('hidden')) { closeSettings(); return; }
-    if (!$('channels-view').classList.contains('hidden')) { showView('home'); }
+  $('btn-update-now').addEventListener('click', () => {
+    hideUpdateDialog();
+    openUpdatePage();
   });
+  $('btn-update-later').addEventListener('click', () => {
+    const latest = normalizeVersion(
+      (state.update && (state.update.latest_version || state.update.version_name || state.update.version)) || ''
+    );
+    if (latest) state.updateDismissed = latest;
+    hideUpdateDialog();
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (!$('update-dialog').classList.contains('hidden')) { hideUpdateDialog(); return; }
+    if (!$('dialog').classList.contains('hidden')) { hideConnectionDialog(); return; }
+    if (!$('player-view').classList.contains('hidden')) { closePlayer(); return; }
+    if (!$('settings-panel').classList.contains('hidden')) { closeSettings(); return; }
+    if (!$('channels-view').classList.contains('hidden')) { goHome(); }
+  });
+
+  if (window.betaapi && typeof window.betaapi.onPlayerExited === 'function') {
+    window.betaapi.onPlayerExited(handlePlayerExited);
+  }
+
+  if (window.betaapi && typeof window.betaapi.support === 'function') {
+    window.betaapi.support()
+      .then((info) => {
+        if (info && info.telegram) state.supportTelegram = normalizeTelegram(info.telegram);
+        renderSettings();
+      })
+      .catch(() => { /* keep the built-in handle */ });
+  }
 
   if (window.betaapi && typeof window.betaapi.version === 'function') {
     window.betaapi.version()
       .then((version) => {
-        if (version) state.appVersion = version;
+        if (version) state.appVersion = normalizeVersion(version);
         $('foot-version').textContent = 'beta desktop v' + state.appVersion;
         renderSettings();
       })

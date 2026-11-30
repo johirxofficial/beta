@@ -54,30 +54,22 @@
   </main>
 
   <section id="player-view" class="player hidden">
-    <video id="video" playsinline controls></video>
-    <div class="player-top">
-      <button id="btn-player-back" class="icon-btn" title="Back">&#8592;</button>
-      <div class="player-titles">
-        <h3 id="player-title"></h3>
-        <p id="player-sub" class="muted small"></p>
+    <div class="native-player-card">
+      <h3 id="player-title"></h3>
+      <p id="player-sub" class="muted small"></p>
+      <p class="muted small">
+        The native mpv player opens in fullscreen. Use its built-in controls, the playlist
+        button, or the remote/keyboard. Press <strong>Esc</strong> to return.
+      </p>
+      <button id="btn-player-stop" class="primary">Stop player</button>
+      <div id="player-error" class="player-error hidden">
+        <h4>Player unavailable</h4>
+        <p id="player-error-text" class="muted small"></p>
+        <div class="dialog-actions">
+          <button id="btn-player-retry" class="primary">Retry</button>
+          <button id="btn-player-telegram" class="ghost">Telegram help</button>
+        </div>
       </div>
-      <button id="btn-player-channels" class="ghost" title="Channel list">Channels</button>
-      <button id="btn-player-prev" class="ghost" title="Previous channel">Previous</button>
-      <button id="btn-player-next" class="ghost" title="Next channel">Next</button>
-      <button id="btn-player-favorite" class="icon-btn" title="Favorite">&#9733;</button>
-      <button id="btn-aspect" class="ghost" title="Aspect ratio">FIT</button>
-    </div>
-    <div id="player-channels" class="player-channels hidden">
-      <div class="player-channels-head">
-        <h3>Channels</h3>
-        <button id="btn-player-channels-close" class="ghost">Close</button>
-      </div>
-      <div id="player-channel-list" class="player-channel-list"></div>
-    </div>
-    <div id="player-error" class="player-error hidden">
-      <h4>Stream unavailable</h4>
-      <p id="player-error-text" class="muted small"></p>
-      <button id="btn-player-retry" class="primary">Retry</button>
     </div>
   </section>
 
@@ -120,22 +112,11 @@
         <span id="latest-version" class="accent small"></span>
       </div>
       <p id="update-note" class="muted small"></p>
-      <button id="btn-update" class="primary full">Download update</button>
+      <button id="btn-update" class="primary full">Open release page</button>
       <p id="update-status" class="muted small"></p>
 
-      <h4>JSON API</h4>
-      <p class="muted small">Categories come from this URL. No cache &mdash; every reload is fresh.</p>
-      <input id="api-input" class="search" type="url" spellcheck="false">
-      <div class="row">
-        <button id="btn-save-api" class="primary">Save</button>
-        <button id="btn-my-server" class="ghost">My server</button>
-        <button id="btn-public" class="ghost">Public</button>
-      </div>
-      <button id="btn-reload-now" class="ghost full">Reload now</button>
-      <p id="settings-error" class="error-text"></p>
-
       <h4>Storage</h4>
-      <p class="muted small">No cache system. Favorites and the API URL are stored locally on this PC.</p>
+      <p class="muted small">No cache system. Favorites are stored locally on this PC.</p>
 
       <h4>About</h4>
       <div class="about-row">
@@ -146,6 +127,7 @@
         </div>
       </div>
       <p class="muted small">Developer: johirxofficial &middot; MIT License &middot; Windows build</p>
+      <button id="btn-telegram" class="ghost full">Telegram support</button>
       <button id="btn-project" class="ghost full">github.com/johirxofficial/beta</button>
       <div class="spacer"></div>
     </div>
@@ -158,13 +140,23 @@
       <div class="dialog-actions">
         <button id="btn-dialog-reload" class="primary">Reload</button>
         <button id="btn-dialog-update" class="ghost">App update</button>
+        <button id="btn-dialog-telegram" class="ghost">Telegram help</button>
         <button id="btn-dialog-close" class="ghost">Close</button>
       </div>
     </div>
   </div>
 
-  <script src="../node_modules/hls.js/dist/hls.min.js"></script>
-  <script src="../node_modules/mpegts.js/dist/mpegts.js"></script>
+  <div id="update-dialog" class="dialog-backdrop hidden">
+    <div class="dialog">
+      <h3>Update available</h3>
+      <p id="update-dialog-text" class="muted"></p>
+      <div class="dialog-actions">
+        <button id="btn-update-now" class="primary">Open download</button>
+        <button id="btn-update-later" class="ghost">Later</button>
+      </div>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

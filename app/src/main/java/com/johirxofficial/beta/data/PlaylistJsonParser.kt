@@ -55,6 +55,7 @@ object PlaylistJsonParser {
             categories = categories,
             notices = container?.let(::noticesFrom).orEmpty(),
             update = container?.let(::updateFrom),
+            supportTelegram = container?.let(::supportTelegramFrom),
         )
     }
 
@@ -238,6 +239,21 @@ object PlaylistJsonParser {
         else -> null
     }
 
+    private fun supportTelegramFrom(root: JsonObject): String? {
+        val support = firstObject(root, "support", "contact", "help", "developer_contact")
+        val raw = support?.let { firstString(it, "telegram", "telegram_username", "tg") }
+            ?: firstString(root, "telegram", "telegram_username")
+        return raw
+            ?.trim()
+            ?.removePrefix("https://t.me/")
+            ?.removePrefix("http://t.me/")
+            ?.removePrefix("t.me/")
+            ?.trim()
+            ?.trimStart('@')
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { "@$it" }
+    }
+
     private fun updateFrom(root: JsonObject): AppUpdate? {
         val obj = firstObject(root, "update", "app_update", "appUpdate", "app_info", "appInfo") ?: return null
         val update = AppUpdate(
@@ -246,6 +262,7 @@ object PlaylistJsonParser {
             apkUrl = firstString(obj, "apk_url", "download_url", "apk", "url", "link"),
             message = firstString(obj, "message", "notes", "changelog", "whats_new", "description"),
             sizeMb = firstString(obj, "size_mb", "size")?.toDoubleOrNull(),
+            releaseUrl = firstString(obj, "release_url", "desktop_url", "html_url", "page_url"),
         )
         return update.takeIf { it.apkUrl != null || it.latestVersion != null }
     }

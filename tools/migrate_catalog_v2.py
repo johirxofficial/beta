@@ -15,21 +15,22 @@ import sys
 from collections import OrderedDict
 from pathlib import Path
 
-VERSION = "5.2.3"
-VERSION_CODE = 523
+VERSION = "5.3.0"
+VERSION_CODE = 530
 REPO = "https://github.com/johirxofficial/beta"
 
 NOTICES = [
-    "beta 5.2.3 — final update: previous/next channel controls and a cleaner catalog API.",
-    "New: choose List or Grid for categories and channels, including 2–4 channel columns.",
-    "Playlist URLs can be .m3u, .m3u8, .php, .txt or any endpoint — the response is detected automatically.",
-    "The app uses the Dalvik Android 12 / SM-A217F user agent for API, playlist and stream requests.",
+    "beta 5.3.0 — private source labels, a native mpv desktop player, automatic GitHub release updates and Telegram support.",
+    "Android TV: group tabs now follow remote focus and scroll automatically.",
+    "Android player: ExoPlayer default controls, with channel list, favorites, aspect, rotation and PiP kept.",
+    "Desktop: playback now runs in native mpv — the HTML5/HLS/mpegts web player has been removed.",
+    "Data-source details are hidden from the app UI. Full secrecy requires a server-side gateway.",
     "No cache — every reload fetches fresh data from the API.",
 ]
 
 MESSAGE = (
-    "beta 5.2.3 — previous/next channel buttons, content-detected playlists, "
-    "list/grid layouts and a cleaner v2 catalog."
+    "beta 5.3.0 — native Windows mpv player, ExoPlayer default controls, "
+    "TV tab scrolling, private source UI, GitHub update prompts and Telegram support."
 )
 
 
@@ -121,10 +122,11 @@ def convert_document(data: dict, stats_defaults: dict) -> OrderedDict:
             ("homepage", REPO),
         ]
     )
-    document["updated"] = "2026-10-30 18:00"
-    document["source"] = data.get("source") or "iptv-org public playlists + local Xtream panel"
+    document["updated"] = "2026-11-29 18:00"
+    document["source"] = data.get("source") or "beta private catalog"
     document["stats"] = stats_out
     document["notices"] = NOTICES
+    document["support"] = OrderedDict([("telegram", "@johirxofficial")])
     document["update"] = OrderedDict(
         [
             ("latest_version", VERSION),
@@ -132,7 +134,7 @@ def convert_document(data: dict, stats_defaults: dict) -> OrderedDict:
             ("apk_url", f"{REPO}/releases/latest/download/beta-latest.apk"),
             ("desktop_url", f"{REPO}/releases/latest"),
             ("message", MESSAGE),
-            ("size_mb", 9.5),
+            ("size_mb", 11.5),
         ]
     )
     document["categories"] = categories

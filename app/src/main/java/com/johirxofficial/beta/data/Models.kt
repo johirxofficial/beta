@@ -46,9 +46,11 @@ data class Catalog(
     val categories: List<Category> = emptyList(),
     val notices: List<String> = emptyList(),
     val update: AppUpdate? = null,
+    /** Optional support handle supplied by the API, e.g. "@your_handle". */
+    val supportTelegram: String? = null,
 )
 
-/** "App update" block from the JSON catalog. */
+/** "App update" block from the JSON catalog or the GitHub releases API. */
 @Immutable
 data class AppUpdate(
     val latestVersion: String? = null,
@@ -56,7 +58,35 @@ data class AppUpdate(
     val apkUrl: String? = null,
     val message: String? = null,
     val sizeMb: Double? = null,
+    val releaseUrl: String? = null,
 ) {
     fun isNewerThan(currentCode: Int): Boolean = versionCode?.let { it > currentCode } ?: false
+
+    fun isNewerThanVersion(currentVersion: String): Boolean {
+        val latest = latestVersion?.trim()?.removePrefix("v")?.removePrefix("V") ?: return false
+        return compareVersions(latest, currentVersion.trim().removePrefix("v").removePrefix("V")) > 0
+    }
+}
+
+/** Compares dotted numeric versions without pulling in a dependency. */
+fun compareVersions(left: String, right: String): Int {
+    fun parts(value: String): List<Int> =
+        value.split('.', '-', '+')
+            .mapNotNull { part ->
+                part.dropWhile { char -> !char.isDigit() }
+                    .takeWhile { char -> char.isDigit() }
+                    .toIntOrNull()
+            }
+            .ifEmpty { listOf(0) }
+
+    val a = parts(left)
+    val b = parts(right)
+    val size = maxOf(a.size, b.size)
+    for (index in 0 until size) {
+        val first = a.getOrElse(index) { 0 }
+        val second = b.getOrElse(index) { 0 }
+        if (first != second) return first.compareTo(second)
+    }
+    return 0
 }
 

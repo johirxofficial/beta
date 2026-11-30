@@ -22,8 +22,6 @@ fun AppRoot(viewModel: MainViewModel) {
     val context = LocalContext.current
 
     val settingsActions = SettingsActions(
-        saveApiUrl = viewModel::saveApiUrl,
-        resetApiUrl = viewModel::resetApiUrl,
         setAutoPlay = viewModel::setAutoPlay,
         setShowLogos = viewModel::setShowLogos,
         setTheme = viewModel::setTheme,
@@ -56,7 +54,7 @@ fun AppRoot(viewModel: MainViewModel) {
                     navController.navigate(Routes.CHANNELS)
                 },
                 onPlayChannel = { channel ->
-                    viewModel.play(channel)
+                    viewModel.playFromHome(channel)
                     navController.navigate(Routes.PLAYER)
                 },
                 onToggleFavorite = viewModel::toggleFavorite,
@@ -73,6 +71,7 @@ fun AppRoot(viewModel: MainViewModel) {
                 favorites = viewModel.home.favorites,
                 channelLayout = viewModel.home.channelLayout,
                 channelGridColumns = viewModel.home.channelGridColumns,
+                supportTelegram = viewModel.home.supportTelegram,
                 onBack = { navController.popBackStack() },
                 onQueryChange = viewModel::setQuery,
                 onGroupChange = viewModel::setGroup,
@@ -105,6 +104,7 @@ fun AppRoot(viewModel: MainViewModel) {
                     autoPlay = viewModel.home.autoPlay,
                     isFavorite = viewModel.home.favorites.any { it.url == channel.url },
                     allowRotation = !layout.isTv,
+                    supportTelegram = viewModel.home.supportTelegram,
                     onSelectChannel = viewModel::play,
                     onToggleFavorite = { viewModel.toggleFavorite(channel) },
                     onBack = { navController.popBackStack() },

@@ -5,12 +5,12 @@
     "name": "beta",
     "tagline": "watch live",
     "developer": "johirxofficial",
-    "version": "5.2.3",
-    "version_code": 523,
+    "version": "5.3.0",
+    "version_code": 530,
     "homepage": "https://github.com/johirxofficial/beta"
   },
-  "updated": "2026-10-30 18:00",
-  "source": "iptv-org public playlists + local Xtream panel",
+  "updated": "2026-11-29 18:00",
+  "source": "beta private catalog",
   "stats": {
     "categories": 53,
     "channels": 16778,
@@ -18,19 +18,20 @@
     "countries": 28
   },
   "notices": [
-    "beta 5.2.3 — final update: previous/next channel controls and a cleaner catalog API.",
-    "New: choose List or Grid for categories and channels, including 2–4 channel columns.",
-    "Playlist URLs can be .m3u, .m3u8, .php, .txt or any endpoint — the response is detected automatically.",
-    "The app uses the Dalvik Android 12 / SM-A217F user agent for API, playlist and stream requests.",
+    "beta 5.3.0 — private source labels, a native mpv desktop player, automatic GitHub release updates and Telegram support.",
+    "Android TV: group tabs now follow remote focus and scroll automatically.",
+    "Android player: ExoPlayer default controls, with channel list, favorites, aspect, rotation and PiP kept.",
+    "Desktop: playback now runs in native mpv — the HTML5/HLS/mpegts web player has been removed.",
+    "Data-source details are hidden from the app UI. Full secrecy requires a server-side gateway.",
     "No cache — every reload fetches fresh data from the API."
   ],
   "update": {
-    "latest_version": "5.2.3",
-    "version_code": 523,
+    "latest_version": "5.3.0",
+    "version_code": 530,
     "apk_url": "https://github.com/johirxofficial/beta/releases/latest/download/beta-latest.apk",
     "desktop_url": "https://github.com/johirxofficial/beta/releases/latest",
-    "message": "beta 5.2.3 — previous/next channel buttons, content-detected playlists, list/grid layouts and a cleaner v2 catalog.",
-    "size_mb": 9.5
+    "message": "beta 5.3.0 — native Windows mpv player, ExoPlayer default controls, TV tab scrolling, private source UI, GitHub update prompts and Telegram support.",
+    "size_mb": 11.5
   },
   "categories": [
     {
@@ -1268,5 +1269,8 @@
         "url": "https://iptv-org.github.io/iptv/categories/weather.m3u"
       }
     }
-  ]
+  ],
+  "support": {
+    "telegram": "@johirxofficial"
+  }
 }

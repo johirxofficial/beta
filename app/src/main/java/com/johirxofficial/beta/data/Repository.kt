@@ -1,8 +1,14 @@
 package com.johirxofficial.beta.data
 
 import android.content.Context
+import com.johirxofficial.beta.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -33,9 +39,60 @@ class Repository(@Suppress("UNUSED_PARAMETER") context: Context) {
     suspend fun catalog(apiUrl: String): Catalog = withContext(Dispatchers.IO) {
         val catalog = parseDocument(fetch(apiUrl), apiUrl)
         if (catalog.categories.isEmpty()) {
-            throw IOException("No category found at ${UrlUtils.hostOf(apiUrl)}")
+            throw IOException("The data service returned no categories.")
         }
         catalog
+    }
+
+    /**
+     * Reads the newest public GitHub release. This is deliberately independent of the
+     * catalog so a new build is detected even while the data server is down.
+     */
+    suspend fun latestRelease(): AppUpdate? = withContext(Dispatchers.IO) {
+        val body = fetch(
+            BuildConfig.RELEASE_API_URL,
+            accept = "application/vnd.github+json",
+        )
+        val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+            ?: return@withContext null
+        val tag = (root["tag_name"] as? JsonPrimitive)?.contentOrNull
+            ?.trim()
+            ?.removePrefix("v")
+            ?.removePrefix("V")
+            ?.takeIf { it.isNotEmpty() }
+            ?: return@withContext null
+
+        val assets = root["assets"] as? JsonArray
+        val apkAsset = assets
+            ?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull { asset ->
+                val name = (asset["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                name.endsWith(".apk", ignoreCase = true) && name.contains("latest", ignoreCase = true)
+            }
+            ?: assets
+                ?.mapNotNull { it as? JsonObject }
+                ?.firstOrNull { asset ->
+                    (asset["name"] as? JsonPrimitive)?.contentOrNull
+                        ?.endsWith(".apk", ignoreCase = true) == true
+                }
+
+        val apkUrl = (apkAsset?.get("browser_download_url") as? JsonPrimitive)?.contentOrNull
+            ?: "${BuildConfig.PROJECT_URL}/releases/latest/download/beta-latest.apk"
+        val releaseUrl = (root["html_url"] as? JsonPrimitive)?.contentOrNull
+            ?: "${BuildConfig.PROJECT_URL}/releases/latest"
+        val notes = (root["body"] as? JsonPrimitive)?.contentOrNull
+            ?.lineSequence()
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.take(4)
+            ?.joinToString(" ")
+
+        AppUpdate(
+            latestVersion = tag,
+            apkUrl = apkUrl,
+            message = notes,
+            releaseUrl = releaseUrl,
+        )
     }
 
     suspend fun channels(category: Category): List<Channel> = withContext(Dispatchers.IO) {
@@ -111,11 +168,11 @@ class Repository(@Suppress("UNUSED_PARAMETER") context: Context) {
                     text.startsWith("rtmp://", ignoreCase = true)
             }
 
-    private fun fetch(url: String): String {
+    private fun fetch(url: String, accept: String = "*/*"): String {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", UrlUtils.UA)
-            .header("Accept", "*/*")
+            .header("Accept", accept)
             // Explicitly bypass every intermediate cache.
             .header("Cache-Control", "no-cache, no-store, must-revalidate")
             .header("Pragma", "no-cache")
@@ -123,10 +180,10 @@ class Repository(@Suppress("UNUSED_PARAMETER") context: Context) {
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} — ${UrlUtils.hostOf(url)}")
+                throw IOException("The data service answered with HTTP ${response.code}.")
             }
             return response.body?.string()?.takeIf { it.isNotBlank() }
-                ?: throw IOException("Empty response — ${UrlUtils.hostOf(url)}")
+                ?: throw IOException("The data service returned an empty response.")
         }
     }
 }

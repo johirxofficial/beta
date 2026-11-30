@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -109,10 +110,16 @@ fun HomeScreen(
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var errorDismissed by remember { mutableStateOf(false) }
+    var updatePromptDismissed by remember { mutableStateOf(false) }
     val snackbarHost = remember { SnackbarHostState() }
+    val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(state.error) {
         errorDismissed = false
+    }
+
+    LaunchedEffect(updateAvailable) {
+        if (!updateAvailable) updatePromptDismissed = false
     }
 
     LaunchedEffect(state.message) {
@@ -210,7 +217,6 @@ fun HomeScreen(
 
     if (showSettings) {
         SettingsSheet(
-            apiUrl = state.apiUrl,
             autoPlay = state.autoPlay,
             showLogos = state.showLogos,
             theme = state.theme,
@@ -221,6 +227,7 @@ fun HomeScreen(
             update = state.update,
             updateAvailable = updateAvailable,
             updateState = updateState,
+            supportTelegram = state.supportTelegram,
             onDismiss = { showSettings = false },
             actions = settingsActions,
         )
@@ -232,7 +239,14 @@ fun HomeScreen(
             title = { Text("Could not load the catalog") },
             text = {
                 Text(
-                    "${state.error}\n\nReload, check for an app update, or close the app.",
+                    buildString {
+                        append(state.error)
+                        append("\n\nReload, check for an app update, or close the app.")
+                        if (state.supportTelegram.isNotBlank()) {
+                            append("\n\nUrgent help: Telegram ")
+                            append(state.supportTelegram)
+                        }
+                    },
                 )
             },
             confirmButton = {
@@ -240,6 +254,13 @@ fun HomeScreen(
             },
             dismissButton = {
                 Row {
+                    if (state.supportTelegram.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                openTelegram(uriHandler, state.supportTelegram)
+                            },
+                        ) { Text("Telegram") }
+                    }
                     TextButton(
                         onClick = {
                             errorDismissed = true
@@ -258,6 +279,57 @@ fun HomeScreen(
             shape = RoundedCornerShape(22.dp),
         )
     }
+
+    if (updateAvailable && !updatePromptDismissed && state.error == null) {
+        val update = state.update
+        AlertDialog(
+            onDismissRequest = { updatePromptDismissed = true },
+            title = { Text("Update available") },
+            text = {
+                Text(
+                    buildString {
+                        append("A newer beta build is ready")
+                        update?.latestVersion?.takeIf { it.isNotBlank() }?.let {
+                            append(": v")
+                            append(it.removePrefix("v"))
+                        }
+                        append(".\n\nUpdate now to get the latest fixes and player improvements.")
+                        val note = update?.message
+                        if (!note.isNullOrBlank()) {
+                            append("\n\n")
+                            append(note)
+                        }
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        updatePromptDismissed = true
+                        settingsActions.downloadUpdate()
+                    },
+                ) { Text("Update now") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            updatePromptDismissed = true
+                            settingsActions.openUpdateLink()
+                        },
+                    ) { Text("Release page") }
+                    TextButton(onClick = { updatePromptDismissed = true }) { Text("Later") }
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(22.dp),
+        )
+    }
+}
+
+private fun openTelegram(uriHandler: androidx.compose.ui.platform.UriHandler, username: String) {
+    val handle = username.trim().removePrefix("@").removePrefix("https://t.me/").removePrefix("t.me/")
+    if (handle.isNotBlank()) uriHandler.openUri("https://t.me/$handle")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -365,7 +437,7 @@ private fun HomeContent(
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Footer(apiHost = state.apiHost, onOpenSettings = onOpenSettings)
+            Footer(onOpenSettings = onOpenSettings)
         }
     }
 }
@@ -556,7 +628,7 @@ private fun CategoryCard(category: Category, index: Int, listMode: Boolean, onCl
 }
 
 @Composable
-private fun Footer(apiHost: String, onOpenSettings: () -> Unit) {
+private fun Footer(onOpenSettings: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -570,7 +642,7 @@ private fun Footer(apiHost: String, onOpenSettings: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = if (apiHost.isBlank()) "No cache — always fresh" else "$apiHost · no cache, always fresh",
+                text = "Private data service · no cache, always fresh",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
                 maxLines = 1,
