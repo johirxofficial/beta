@@ -39,7 +39,7 @@ android {
         val apiUrl = providers.gradleProperty("beta.apiUrl").orNull
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?: "http://10.31.253.82/live/api/data.json"
+            ?: "https://raw.githubusercontent.com/johirxofficial/beta/main/docs/api/categories.json"
         buildConfigField(
             "String",
             "DEFAULT_API_URL",
