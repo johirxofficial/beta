@@ -1,0 +1,138 @@
+{
+  "schema": "beta.catalog.v2",
+  "app": "beta",
+  "app_info": {
+    "name": "beta",
+    "tagline": "watch live",
+    "developer": "johirxofficial",
+    "version": "5.3.0",
+    "version_code": 530,
+    "homepage": "https://github.com/johirxofficial/beta"
+  },
+  "updated": "2026-11-29 18:00",
+  "source": "beta private catalog",
+  "stats": {
+    "categories": 21,
+    "channels": 5216,
+    "featured": 3,
+    "countries": 5
+  },
+  "notices": [
+    "beta 5.3.0 — private source labels, a native mpv desktop player, automatic GitHub release updates and Telegram support.",
+    "Android TV: group tabs now follow remote focus and scroll automatically.",
+    "Android player: ExoPlayer default controls, with channel list, favorites, aspect, rotation and PiP kept.",
+    "Desktop: playback now runs in native mpv — the HTML5/HLS/mpegts web player has been removed.",
+    "Data-source details are hidden from the app UI. Full secrecy requires a server-side gateway.",
+    "No cache — every reload fetches fresh data from the API."
+  ],
+  "update": {
+    "latest_version": "5.3.0",
+    "version_code": 530,
+    "apk_url": "https://github.com/johirxofficial/beta/releases/latest/download/beta-latest.apk",
+    "desktop_url": "https://github.com/johirxofficial/beta/releases/latest",
+    "message": "beta 5.3.0 — native Windows mpv player, ExoPlayer controls, TV tab scrolling, private source UI and update prompts. Updating from an older beta? Uninstall it once first; future updates install normally.",
+    "size_mb": 9.4
+  },
+  "categories": [
+    {
+      "id": "streamx",
+      "name": "StreamX",
+      "type": "server",
+      "count": 0,
+      "source": {
+        "type": "playlist",
+        "format": "auto",
+        "url": "http://172.20.5.1:8080/get.php?username=1234567&password=7654321&type=m3u_plus&output=ts"
+      }
+    },
+    {
+      "id": "funtime",
+      "name": "Funtime",
+      "type": "server",
+      "count": 0,
+      "source": {
+        "type": "playlist",
+        "format": "auto",
+        "url": "http://10.31.253.82/live/api/funtime/index.m3u"
+      }
+    },
+    {
+      "id": "toffee",
+      "name": "Toffee - free",
+      "type": "server",
+      "count": 0,
+      "source": {
+        "type": "playlist",
+        "format": "auto",
+        "url": "https://raw.githubusercontent.com/sm-monirulislam/Toffee-Auto-Update/refs/heads/main/toffee_playlist.m3u"
+      }
+    },
+{
+      "id": "supernet10111213",
+      "name": "SuperNet",
+      "type": "server",
+      "count": 0,
+      "source": {
+        "type": "playlist",
+        "format": "auto",
+        "url": "http://10.31.253.82/live/api/json_to_m3u_matiranga/index.m3u"
+      }
+    },
+
+    {
+      "id": "featured",
+      "name": "Featured",
+      "type": "mixed",
+      "count": 3,
+      "source": {
+        "type": "inline",
+        "channels": [
+          {
+            "name": "Aamar Bangla (720p)",
+            "url": "https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI/amarbanglatv.stream/playlist.m3u8",
+            "logo": "https://jiotvimages.cdn.jio.com/dare_images/images/Amaar_Bangla.png",
+            "group": "Entertainment"
+          },
+          {
+            "name": "Ananda TV (480p)",
+            "url": "http://103.99.249.139/anandatv/index.m3u8",
+            "logo": "https://i.imgur.com/jkbo7Qe.png",
+            "group": "Entertainment"
+          },
+          {
+            "name": "Arena Sport 1",
+            "url": "http://88.212.15.50/live/test_arenasport/playlist.m3u8",
+            "logo": "https://i.imgur.com/2qf67zW.png",
+            "group": "Sports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty-01",
+      "name": "Empty",
+      "type": "country",
+      "logo": "https://flagcdn.com/w8 0/in.png",
+      "count": 849,
+      "source": {
+        "type": "playlist",
+        "format": "auto",
+        "url": "http://mamaki.eu:8880/get.php?username=60575600&password=78282553&type=m3u_plus&output=ts"
+      }
+    },
+    {
+      "id": "empty-01",
+      "name": "Empty",
+      "type": "genre",
+      "count": 17,
+      "source": {
+        "type": "playlist",
+        "format": "auto",
+        "url": "-https://iptv-org.github.io/iptv/categories/weather.m3u"
+      }
+    }
+  ],
+  "support": {
+    "telegram": "@johirxofficial"
+  }
+}
