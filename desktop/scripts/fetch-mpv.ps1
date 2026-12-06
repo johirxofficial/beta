@@ -14,6 +14,13 @@ $headers = @{
     'Accept' = 'application/vnd.github+json'
 }
 
+# CI passes a token so the GitHub API lookup does not hit the anonymous rate limit.
+$token = $env:GITHUB_TOKEN
+if (-not $token) { $token = $env:GH_TOKEN }
+if ($token) {
+    $headers['Authorization'] = "Bearer $token"
+}
+
 Write-Host 'Looking up the latest Windows mpv build...'
 $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest' -Headers $headers
 $asset = $release.assets |
