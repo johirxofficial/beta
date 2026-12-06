@@ -5,11 +5,11 @@
     "name": "beta",
     "tagline": "watch live",
     "developer": "johirxofficial",
-    "version": "5.3.0",
-    "version_code": 530,
+    "version": "5.3.1",
+    "version_code": 531,
     "homepage": "https://github.com/johirxofficial/beta"
   },
-  "updated": "2026-11-29 18:00",
+  "updated": "2026-12-06 12:00",
   "source": "beta private catalog",
   "stats": {
     "categories": 21,
@@ -18,7 +18,7 @@
     "countries": 5
   },
   "notices": [
-    "beta 5.3.0 — private source labels, a native mpv desktop player, automatic GitHub release updates and Telegram support.",
+    "beta 5.3.1 — new StreamX source. The catalog now loads from GitHub, so future source changes need no new build.",
     "Android TV: group tabs now follow remote focus and scroll automatically.",
     "Android player: ExoPlayer default controls, with channel list, favorites, aspect, rotation and PiP kept.",
     "Desktop: playback now runs in native mpv — the HTML5/HLS/mpegts web player has been removed.",
@@ -26,11 +26,11 @@
     "No cache — every reload fetches fresh data from the API."
   ],
   "update": {
-    "latest_version": "5.3.0",
-    "version_code": 530,
+    "latest_version": "5.3.1",
+    "version_code": 531,
     "apk_url": "https://github.com/johirxofficial/beta/releases/latest/download/beta-latest.apk",
     "desktop_url": "https://github.com/johirxofficial/beta/releases/latest",
-    "message": "beta 5.3.0 — native Windows mpv player, ExoPlayer controls, TV tab scrolling, private source UI and update prompts. Updating from an older beta? Uninstall it once first; future updates install normally.",
+    "message": "beta 5.3.1 — new StreamX source and a refreshed catalog, now loaded from GitHub. Same player and privacy features as 5.3.0.",
     "size_mb": 9.4
   },
   "categories": [

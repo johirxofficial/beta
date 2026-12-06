@@ -23,8 +23,8 @@ android {
         applicationId = "com.johirxofficial.beta"
         minSdk = 21
         targetSdk = 35
-        versionCode = 530
-        versionName = "5.3.0"
+        versionCode = 531
+        versionName = "5.3.1"
 
         buildConfigField("String", "DEVELOPER", "\"johirxofficial\"")
         buildConfigField("String", "PROJECT_URL", "\"https://github.com/johirxofficial/beta\"")

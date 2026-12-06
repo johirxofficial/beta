@@ -2,7 +2,7 @@
 
 /* beta — Windows desktop client (Electron renderer). */
 
-const DEFAULT_API = 'http://10.31.253.82/live/api/data.json';
+const DEFAULT_API = 'https://raw.githubusercontent.com/johirxofficial/beta/main/docs/api/categories.json';
 const PROJECT_URL = 'https://github.com/johirxofficial/beta';
 const GITHUB_RELEASE_API = 'https://api.github.com/repos/johirxofficial/beta/releases/latest';
 
@@ -40,8 +40,8 @@ const state = {
   releaseChecking: false,
   updatePrompted: null,
   updateDismissed: null,
-  appVersion: '5.3.0',
-  versionCode: 530,
+  appVersion: '5.3.1',
+  versionCode: 531,
 };
 
 /* ---------------------------------------------------------------- helpers */

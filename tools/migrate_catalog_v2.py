@@ -15,12 +15,12 @@ import sys
 from collections import OrderedDict
 from pathlib import Path
 
-VERSION = "5.3.0"
-VERSION_CODE = 530
+VERSION = "5.3.1"
+VERSION_CODE = 531
 REPO = "https://github.com/johirxofficial/beta"
 
 NOTICES = [
-    "beta 5.3.0 — private source labels, a native mpv desktop player, automatic GitHub release updates and Telegram support.",
+    "beta 5.3.1 — new StreamX source. The catalog now loads from GitHub, so future source changes need no new build.",
     "Android TV: group tabs now follow remote focus and scroll automatically.",
     "Android player: ExoPlayer default controls, with channel list, favorites, aspect, rotation and PiP kept.",
     "Desktop: playback now runs in native mpv — the HTML5/HLS/mpegts web player has been removed.",
@@ -29,8 +29,8 @@ NOTICES = [
 ]
 
 MESSAGE = (
-    "beta 5.3.0 — native Windows mpv player, ExoPlayer default controls, "
-    "TV tab scrolling, private source UI, GitHub update prompts and Telegram support."
+    "beta 5.3.1 — new StreamX source and a refreshed catalog, now loaded from GitHub. "
+    "Same player and privacy features as 5.3.0."
 )
 
 

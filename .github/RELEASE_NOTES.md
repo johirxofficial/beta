@@ -1,5 +1,5 @@
-beta 5.3.0
+beta 5.3.1
 
-Native mpv Windows player, private source UI, GitHub update prompts, Telegram support, TV tab scrolling and standard ExoPlayer controls.
+New StreamX source and a refreshed catalog. Android and Windows now load the catalog from GitHub, so future source changes need no new build.
 
-Android: if you are on an older beta, uninstall it once first. 5.3.0 uses a stable signing key, so future updates install normally.
+Same player and privacy features as 5.3.0. Android 5.3.0 users update in place; no uninstall needed.

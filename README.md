@@ -7,14 +7,14 @@ update link — can change on your server without a new build.
 [![CI](https://github.com/johirxofficial/beta/actions/workflows/build.yml/badge.svg)](https://github.com/johirxofficial/beta/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Version 5.3.0** · developer **johirxofficial** · Kotlin + Jetpack Compose + Media3 · Electron + native mpv for Windows
+**Version 5.3.1** · developer **johirxofficial** · Kotlin + Jetpack Compose + Media3 · Electron + native mpv for Windows
 
 ## Download
 
 | Platform | File |
 | --- | --- |
-| Android phone / tablet / TV | `beta-v5.3.0.apk` from [Releases](https://github.com/johirxofficial/beta/releases) |
-| Windows 10 / 11 (64-bit) | `beta-5.3.0-portable.exe` from the same release |
+| Android phone / tablet / TV | `beta-v5.3.1.apk` from [Releases](https://github.com/johirxofficial/beta/releases) |
+| Windows 10 / 11 (64-bit) | `beta-5.3.1-portable.exe` from the same release |
 
 The APK is also published as **`beta-latest.apk`**, which always points at the newest
 release — that is the URL the in-app updater uses. On Windows just run the portable `.exe`;
@@ -29,6 +29,14 @@ there is no installer.
 > key on every run, so Android rejected in-place updates. Starting with 5.3.0, releases use
 > a stable signing key. Uninstall the old beta once, install 5.3.0, and future releases
 > update normally.
+
+## What's new in 5.3.1
+
+- **Catalog loaded from GitHub.** Android and Windows now read the catalog from
+  `docs/api/categories.json` on the `main` branch, so adding or changing a source no longer
+  needs a new build.
+- **New StreamX source.** The refreshed catalog adds the StreamX server alongside Funtime,
+  Toffee, SuperNet and the existing inline channels.
 
 ## What's new in 5.3.0
 
@@ -157,8 +165,8 @@ The app shows the handle in catalog, playlist and player failure dialogs.
 
 ## Changing the API
 
-The default API is a private LAN server. It is intentionally not shown in the app. Bake in
-your own endpoint at build time:
+The default API is the catalog hosted in this repo. It is intentionally not shown in the
+app. Bake in your own endpoint at build time:
 
 ```kotlin
 // app/build.gradle.kts
@@ -171,10 +179,10 @@ buildConfigField(
 
 or pass `-Pbeta.apiUrl=https://your-server.com/categories.json` to Gradle.
 
-A public demo catalog lives in this repo:
+A public demo catalog also lives in this repo:
 
 ```
-https://raw.githubusercontent.com/johirxofficial/beta/main/docs/api/categories.json
+https://raw.githubusercontent.com/johirxofficial/beta/main/docs/api/default-categories.json
 ```
 
 ## JSON API format (v2)
@@ -187,23 +195,23 @@ https://raw.githubusercontent.com/johirxofficial/beta/main/docs/api/categories.j
     "name": "beta",
     "tagline": "watch live",
     "developer": "johirxofficial",
-    "version": "5.3.0",
-    "version_code": 530,
+    "version": "5.3.1",
+    "version_code": 531,
     "homepage": "https://github.com/johirxofficial/beta"
   },
-  "updated": "2026-11-29 18:00",
+  "updated": "2026-12-06 12:00",
   "source": "beta private catalog",
   "stats": { "categories": 2, "channels": 851 },
   "notices": [
-    "beta 5.3.0 — native Windows mpv player and private source UI."
+    "beta 5.3.1 — new StreamX source and a refreshed catalog loaded from GitHub."
   ],
   "support": { "telegram": "@johirxofficial" },
   "update": {
-    "latest_version": "5.3.0",
-    "version_code": 530,
+    "latest_version": "5.3.1",
+    "version_code": 531,
     "apk_url": "https://github.com/johirxofficial/beta/releases/latest/download/beta-latest.apk",
     "desktop_url": "https://github.com/johirxofficial/beta/releases/latest",
-    "message": "Native mpv player, ExoPlayer default controls, TV tab scrolling and Telegram support.",
+    "message": "New StreamX source and a refreshed catalog loaded from GitHub.",
     "size_mb": 11.5
   },
   "categories": [
@@ -326,11 +334,27 @@ into `desktop/bin/mpv` and bundled into the portable EXE.
 cd desktop
 npm install
 npm start        # run the app (fetches mpv on first run)
-npm run dist     # release/beta-5.3.0-portable.exe
+npm run dist     # release/beta-5.3.1-portable.exe
 ```
 
 CI runs the tests, builds both APKs and the Windows exe on every push; pushing a `v*` tag
 publishes `beta-vX.Y.Z.apk`, `beta-latest.apk` and `beta-<version>-portable.exe`.
+
+## Releasing
+
+1. Bump `versionCode` / `versionName` in `app/build.gradle.kts`, `version` in
+   `desktop/package.json`, and the version fields in `docs/api/categories.json`.
+2. Update `.github/RELEASE_NOTES.md`.
+3. Commit and push `main`, then push the matching tag:
+
+   ```bash
+   git tag v5.3.1
+   git push origin main --tags
+   ```
+
+4. GitHub Actions publishes the new APK and portable EXE to the release. Editing catalog
+   sources alone only needs steps 1-3 if you want a new version number; the catalog itself
+   is served from `main` and needs no build.
 
 Release APKs are signed with a stable keystore supplied by the repository Actions secrets
 `BETA_KEYSTORE_BASE64`, `BETA_KEYSTORE_PASSWORD`, `BETA_KEY_ALIAS` and `BETA_KEY_PASSWORD`.
